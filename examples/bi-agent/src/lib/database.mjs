@@ -113,6 +113,21 @@ function buildAudienceBreakdown(campaignRows) {
   return rows
 }
 
+const interests = ['Educación online', 'Becas y financiamiento', 'Desarrollo profesional', 'Tecnología', 'Emprendimiento', 'Idiomas']
+
+// ponytail: deterministic mock targeting data, same seeded-PRNG pattern as buildAudienceBreakdown — no real Meta targeting API in this demo.
+function buildInterestTargeting() {
+  const rand = mulberry32(7)
+  const rows = []
+  for (const program of programs) {
+    const picks = [...interests].sort(() => rand() - 0.5).slice(0, 3 + Math.floor(rand() * 2))
+    const weights = picks.map(() => rand())
+    const total = weights.reduce((sum, weight) => sum + weight, 0)
+    picks.forEach((interest, index) => rows.push([program, interest, Number((weights[index] / total).toFixed(3))]))
+  }
+  return rows
+}
+
 function createDemoDatabase() {
   const db = new DatabaseSync(':memory:')
   db.exec(`
@@ -150,6 +165,7 @@ function createDemoDatabase() {
     CREATE TABLE __bi_relationships (from_table TEXT NOT NULL, from_column TEXT NOT NULL, to_table TEXT NOT NULL, to_column TEXT NOT NULL, description TEXT NOT NULL);
     CREATE TABLE __bi_metrics (name TEXT PRIMARY KEY, description TEXT NOT NULL, expression_sql TEXT NOT NULL, format TEXT NOT NULL);
     CREATE TABLE __bi_verified_queries (question TEXT NOT NULL, sql TEXT NOT NULL, title TEXT NOT NULL, chart TEXT NOT NULL);
+    CREATE TABLE interest_targeting (id INTEGER PRIMARY KEY, program_name TEXT NOT NULL, interest TEXT NOT NULL, share REAL NOT NULL);
   `)
   const insert = db.prepare('INSERT INTO campaigns (date, zone_name, city_name, program_name, channel, campaign_name, campaign_id, adset_name, ad_name, spend, impressions, reach, clicks, leads, conversions, target_cpl) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
   const campaignRows = buildSeed()
@@ -157,6 +173,9 @@ function createDemoDatabase() {
 
   const insertAudience = db.prepare('INSERT INTO audience_breakdown (date, campaign_id, gender, age_range, impressions, clicks, leads) VALUES (?, ?, ?, ?, ?, ?, ?)')
   for (const row of buildAudienceBreakdown(campaignRows)) insertAudience.run(...row)
+
+  const insertInterest = db.prepare('INSERT INTO interest_targeting (program_name, interest, share) VALUES (?, ?, ?)')
+  for (const row of buildInterestTargeting()) insertInterest.run(...row)
 
   db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('campaigns', 'Daily paid-marketing performance by campaign, ad set, and creative, joined with CRM enrollment outcomes.', 'marketing')
   db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('audience_breakdown', 'Daily gender and age segmentation of a campaign audience.', 'marketing')
@@ -228,7 +247,7 @@ export function validateSql(sql) {
 export function getSchema() {
   const db = openDatabase()
   try {
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__bi_%' ORDER BY name").all()
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__bi_%' AND name != 'interest_targeting' ORDER BY name").all()
     return tables.map(({ name }) => ({
       name,
       columns: db.prepare(`PRAGMA table_info("${name.replaceAll('"', '""')}")`).all().map((column) => ({ name: column.name, type: column.type, nullable: !column.notnull })),
@@ -357,6 +376,86 @@ export function getDashboardData(filters = {}) {
       },
       timeseries,
       adTable: adTable.map((row) => ({ ...row, alert: row.cpl > row.targetCpl * 1.3 })),
+    }
+  } finally {
+    db.close()
+  }
+}
+
+export function getCreativeRanking(filters = {}) {
+  const db = openDatabase()
+  try {
+    const { where, params } = buildWhere(filters)
+    const rows = db.prepare(`
+      SELECT ad_name AS adName, adset_name AS adsetName, channel,
+             SUM(spend) AS spend, SUM(impressions) AS impressions, SUM(clicks) AS clicks, SUM(leads) AS leads,
+             SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS targetCpl
+      FROM campaigns ${where} GROUP BY ad_name, adset_name, channel ORDER BY spend DESC
+    `).all(...params)
+    return rows.map((row) => ({ ...row, alert: row.cpl > row.targetCpl * 1.3 }))
+  } finally {
+    db.close()
+  }
+}
+
+export function getAudienceBreakdown(filters = {}) {
+  const db = openDatabase()
+  try {
+    const { where, params } = buildWhere(filters)
+    return db.prepare(`
+      SELECT ab.gender AS gender, ab.age_range AS ageRange,
+             SUM(ab.impressions) AS impressions, SUM(ab.clicks) AS clicks, SUM(ab.leads) AS leads
+      FROM audience_breakdown ab
+      JOIN (SELECT DISTINCT campaign_id, channel, zone_name, city_name, program_name FROM campaigns) c
+        ON c.campaign_id = ab.campaign_id
+      ${where.replace(/\b(zone_name|city_name|program_name|channel)\b/g, 'c.$1')}
+      GROUP BY ab.gender, ab.age_range ORDER BY ab.gender, ab.age_range
+    `).all(...params)
+  } finally {
+    db.close()
+  }
+}
+
+export function getFunnelData(filters = {}) {
+  const db = openDatabase()
+  try {
+    const { where, params } = buildWhere(filters)
+    return db.prepare(`
+      SELECT program_name AS programName, channel,
+             SUM(leads) AS leads, SUM(conversions) AS conversions,
+             SUM(spend)/NULLIF(SUM(conversions),0) AS costPerConversion
+      FROM campaigns ${where} GROUP BY program_name, channel ORDER BY leads DESC
+    `).all(...params)
+  } finally {
+    db.close()
+  }
+}
+
+export function getAdvancedData(filters = {}) {
+  const db = openDatabase()
+  try {
+    const { where, params } = buildWhere(filters)
+    const bounds = db.prepare(`SELECT MIN(date) AS minDate, MAX(date) AS maxDate FROM campaigns ${where}`).get(...params)
+    const midpoint = bounds.minDate && bounds.maxDate
+      ? new Date((new Date(bounds.minDate).getTime() + new Date(bounds.maxDate).getTime()) / 2).toISOString().slice(0, 10)
+      : null
+    const periodClause = where ? `${where} AND date < ?` : 'WHERE date < ?'
+    const periodClause2 = where ? `${where} AND date >= ?` : 'WHERE date >= ?'
+    const previous = midpoint ? db.prepare(`
+      SELECT SUM(spend) AS spend, SUM(leads) AS leads, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, SUM(conversions) AS conversions
+      FROM campaigns ${periodClause}
+    `).get(...params, midpoint) : null
+    const current = midpoint ? db.prepare(`
+      SELECT SUM(spend) AS spend, SUM(leads) AS leads, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, SUM(conversions) AS conversions
+      FROM campaigns ${periodClause2}
+    `).get(...params, midpoint) : null
+    const programFilter = filters.program ? 'WHERE program_name = ?' : ''
+    const interestRows = db.prepare(`
+      SELECT program_name AS programName, interest, share FROM interest_targeting ${programFilter} ORDER BY program_name, share DESC
+    `).all(...(filters.program ? [filters.program] : []))
+    return {
+      periodComparison: { midpoint, previous: previous || null, current: current || null },
+      targeting: interestRows,
     }
   } finally {
     db.close()

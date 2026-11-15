@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 const connectors = [
-  { id: 'meta', name: 'Meta Ads' },
-  { id: 'tiktok', name: 'TikTok Ads' },
-  { id: 'linkedin', name: 'LinkedIn Ads' },
-  { id: 'google', name: 'Google Ads' },
+  { id: 'meta', name: 'Meta Ads', tooltip: 'Trae gasto, alcance y resultados de tus campañas de Facebook Ads.' },
+  { id: 'instagram', name: 'Instagram', tooltip: 'Trae reach, audiencia e insights de tu página/perfil de Instagram.' },
+  { id: 'tiktok', name: 'TikTok Ads', tooltip: 'Trae gasto, alcance y resultados de tus campañas de TikTok Ads.' },
+  { id: 'linkedin', name: 'LinkedIn Ads', tooltip: 'Trae gasto, alcance y resultados de tus campañas de LinkedIn Ads.' },
+  { id: 'google', name: 'Google Ads', tooltip: 'Trae gasto, alcance y resultados de tus campañas de Google Ads.' },
 ]
 
 function useMockConnection() {
@@ -30,13 +31,13 @@ const statusDot: Record<string, string> = {
   connected: 'bg-[var(--chart-2)]',
 }
 
-function ConnectorCard({ name }: { name: string }) {
+function ConnectorCard({ name, tooltip }: { name: string; tooltip?: string }) {
   const { status, lastSync, records, run } = useMockConnection()
   return (
     <Card>
       <CardHeader className="flex-row items-center gap-2 pb-0">
         <span className={`size-2.5 rounded-full ${statusDot[status]}`} />
-        <CardTitle>{name}</CardTitle>
+        <CardTitle title={tooltip}>{name}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="m-0 text-sm text-muted-foreground">
@@ -89,7 +90,7 @@ export default function ConnectionsView({ onContinue }: { onContinue: () => void
       <h1 className="text-foreground text-2xl font-semibold tracking-tight">Conexiones & Fuentes</h1>
       <p className="text-muted-foreground">Conecta tus plataformas de pauta y tu repositorio corporativo. Las conexiones de esta demo son simuladas.</p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {connectors.map((connector) => <ConnectorCard key={connector.id} name={connector.name} />)}
+        {connectors.map((connector) => <ConnectorCard key={connector.id} name={connector.name} tooltip={connector.tooltip} />)}
         <WarehouseCard />
       </div>
       <Button onClick={onContinue}>Ver cuentas →</Button>
