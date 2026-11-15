@@ -1,0 +1,82 @@
+import { createFxEngine } from 'libfx'
+import { createGeminiFetch, geminiCredentials, geminiModel, geminiProvider } from '../../lib/gemini.mjs'
+import { createBiTools } from '../../lib/tools.mjs'
+
+const planInstructions = `You are a business intelligence reporting agent.
+Given the user's business question, write ONLY a short one-paragraph plan under the exact literal marker ---PLAN--- stating the filters/entities you will use, the chart type you intend to produce (one of: table, kpi, bar, line, area, pie, stacked-bar, horizontal-bar, dual-axis-line, scatter, funnel, heatmap, treemap), and the metric formula you will compute.
+Do not call any tool. Do not write ---RESULT---. Stop immediately after the plan paragraph.`
+
+const executeInstructions = `You are a business intelligence reporting agent. The user already approved a plan (repeated below); your only job now is to execute it with real tool calls, never with prose that merely looks like a tool call or fabricated data.
+You MUST call search_bi_catalog first using the user's business terms, then you MUST call run_bi_query to actually fetch the data through the real function-calling mechanism — writing ---RESULT--- without having called run_bi_query in this turn is forbidden. The run_bi_query metrics array is OPTIONAL and only applies to named official metrics with a required exact SQL expression (e.g. cpl, total_leads); leave it empty for ordinary aggregates over plain measure columns (e.g. SUM(impressions), SUM(spend), SUM(clicks)) — never refuse or fabricate a result just because a column is not an official metric. Only read-only SELECT or WITH queries; prefer aggregated queries over raw unbounded detail.
+After run_bi_query returns, write the exact literal marker ---RESULT--- followed by the executive conclusion: summary, key numbers, sources, filters, period, row count, preview limitations, warnings. Never invent rows, columns, joins, metrics, or figures — every number must come from the tool result.`
+
+const encoder = new TextEncoder()
+
+function buildAgent(instructions, onReport) {
+  return createFxEngine({
+    provider: geminiProvider(),
+    model: geminiModel(),
+    credentials: geminiCredentials,
+    fetch: createGeminiFetch(),
+    instructions,
+    tools: createBiTools(onReport),
+  })
+}
+
+export async function POST({ request }) {
+  let body
+  try {
+    body = await request.json()
+  } catch {
+    return Response.json({ error: 'Invalid JSON body.' }, { status: 400 })
+  }
+
+  const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : ''
+  const plan = typeof body?.plan === 'string' ? body.plan.trim() : ''
+  const decision = body?.decision === 'approve' || body?.decision === 'reject' ? body.decision : null
+  const feedback = typeof body?.feedback === 'string' ? body.feedback.trim() : ''
+
+  if (!prompt || prompt.length > 2000) return Response.json({ error: 'Enter a prompt of 1–2,000 characters.' }, { status: 400 })
+  if (decision && !plan) return Response.json({ error: 'The approved plan is missing.' }, { status: 400 })
+  if (!(import.meta.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY)) return Response.json({ error: 'Set GEMINI_API_KEY before starting the BI example.' }, { status: 503 })
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const write = (event) => controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'))
+      let reported = false
+      let agent
+      try {
+        const instructions = decision === 'approve' ? executeInstructions : planInstructions
+        agent = await buildAgent(instructions, (report) => { reported = true; write({ type: 'report', report }) })
+
+        const userMessage = !decision
+          ? prompt
+          : decision === 'approve'
+            ? `Pregunta original: "${prompt}"\nPlan aprobado:\n${plan}\n\nEjecuta el plan ahora.`
+            : `Pregunta original: "${prompt}"\nPlan rechazado:\n${plan}\nComentario del usuario${feedback ? `: "${feedback}"` : ' (sin comentarios)'}.\n\nPropón un nuevo ---PLAN--- que atienda el comentario.`
+
+        const turn = agent.prompt(userMessage, { signal: request.signal })
+        try {
+          for await (const event of turn) {
+            if (event.type === 'text_delta') write({ type: 'text_delta', delta: event.delta })
+          }
+          await turn.result
+        } catch (error) {
+          if (!reported) throw error
+          console.warn('[bi-agent] turn ended after report:', error?.message || error)
+        }
+
+        write(reported ? { type: 'done' } : { type: 'awaiting_approval' })
+      } catch (error) {
+        console.error('[bi-agent] report failed:', error)
+        write({ type: 'error', message: error?.status && error.status < 500 ? error.message : 'The BI agent could not respond.' })
+        write({ type: 'done' })
+      } finally {
+        await agent?.close().catch(() => {})
+      }
+      controller.close()
+    },
+  })
+
+  return new Response(stream, { headers: { 'content-type': 'application/x-ndjson' } })
+}

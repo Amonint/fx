@@ -7,6 +7,7 @@ the agent calls in its entry point. Start with the one that matches your runtime
 - [Browser agent](browser-agent): WebAssembly with a plain HTML form.
 - [Next.js App Router](nextjs-agent): a React form and a streaming route handler.
 - [Nuxt](nuxt-agent): a Vue form and a streaming Nitro route.
+- [BI agent](bi-agent): an Astro app with read-only SQLite tools and SVG reports.
 
 Use Node.js 24 and an [AI Gateway API key](https://vercel.com/docs/ai-gateway/authentication-and-byok).
 The examples pin libfx 0.0.16 and use `createFxEngine()` for one conversation.
@@ -32,6 +33,9 @@ Run `npm run chat` for the readline example. Type `/exit` to quit.
 Run `npm run dev` for its browser demo, Next.js, or Nuxt. Those web handlers start
 a new agent per request; the readline and browser WebAssembly examples keep one
 conversation open.
+
+For the BI agent, set `GEMINI_API_KEY` and optionally `GEMINI_MODEL` and `BI_SQLITE_PATH`, then run
+`npm run dev` from `examples/bi-agent`.
 
 For the browser example, run `npm run dev` from `browser-agent/` and enter your
 AI Gateway API key in the page. Requests go directly to AI Gateway; no server key

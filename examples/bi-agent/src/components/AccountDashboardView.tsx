@@ -8,11 +8,6 @@ export default function AccountDashboardView({ channel }: { channel: string }) {
 
   return (
     <div className="w-full space-y-6">
-      <nav className="text-sm text-muted-foreground">
-        <span>Cuentas / </span>
-        <span className="font-mono text-xs">{channel}</span>
-      </nav>
-
       <div>
         <h1 className="text-foreground text-2xl font-semibold tracking-tight">
           Dashboard de Cuenta
