@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { plainText } from '../lib/parseConclusion.mjs'
 import { applyEvent, initialAgentState, isFinished, parseStreamLine } from '../lib/agentStream.mjs'
 import AgentOrb from './AgentOrb'
 import ApprovalCard from './ApprovalCard'
-import BiChart from './BiChart'
+import AgentReport from './AgentReport'
 import RecommendationCard, { type RecommendationOption } from './RecommendationCard'
-import RecordsTable from './RecordsTable'
 import ThinkingState from './ThinkingState'
 import { Button } from '@/components/ui/button'
 import { AIChatInput } from '@/components/ui/interactive-ai-chat-input-with-micro-interactions'
@@ -170,7 +170,7 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
           return (
             <div key={message.id} className="flex flex-col items-start gap-3">
               <ThinkingState steps={state.steps} working={working} />
-              {state.plan && <p className="text-sm text-muted-foreground">{state.plan}</p>}
+              {state.plan && <p className="text-sm text-muted-foreground">{plainText(state.plan)}</p>}
               {state.awaitingApproval && (
                 <ApprovalCard
                   busy={busy}
@@ -178,15 +178,9 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
                   onReject={(feedback) => decide(message, 'reject', feedback)}
                 />
               )}
-              {state.report && (
-                <div className="w-full">
-                  <BiChart report={state.report} />
-                  {message.showTable && state.report.chart !== 'table' && (
-                    <div className="mt-3"><RecordsTable columns={state.report.columns.map((column: { name: string }) => column.name)} rows={state.report.rows} title={state.report.title} /></div>
-                  )}
-                </div>
+              {(state.report || state.conclusion) && (
+                <AgentReport report={state.report} conclusion={state.conclusion} done={state.done} showTable={message.showTable} />
               )}
-              {state.conclusion && <p className="text-sm whitespace-pre-wrap text-foreground">{state.conclusion}</p>}
               {state.error && (
                 <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                   <span>{state.error}</span>

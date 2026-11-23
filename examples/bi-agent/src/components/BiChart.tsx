@@ -65,7 +65,7 @@ export default function BiChart({ report }: { report: Report }) {
     <Card>
       <CardContent className="space-y-3">
         <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-          <label htmlFor="chart-type">Visualización</label>
+          <label htmlFor="chart-type">Tipo de gráfico</label>
           <Select value={type} onValueChange={setType}>
             <SelectTrigger id="chart-type" size="sm"><SelectValue /></SelectTrigger>
             <SelectContent>
