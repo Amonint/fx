@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { applyEvent, initialAgentState, parseStreamLine, stepLabel } from '../src/lib/agentStream.mjs'
+import { applyEvent, initialAgentState, isFinished, parseStreamLine, stepLabel } from '../src/lib/agentStream.mjs'
 
 test('parseStreamLine ignora líneas vacías o con JSON inválido', () => {
   assert.equal(parseStreamLine(''), null)
@@ -38,4 +38,10 @@ test('stepLabel traduce herramientas conocidas', () => {
   assert.equal(stepLabel('search_bi_catalog'), 'Consultando catálogo BI')
   assert.equal(stepLabel('run_bi_query'), 'Ejecutando consulta')
   assert.equal(stepLabel('otra'), 'otra')
+})
+
+test('isFinished: done o awaiting_approval terminan el stream; sin ninguno es corte', () => {
+  assert.equal(isFinished(initialAgentState()), false)
+  assert.equal(isFinished(applyEvent(initialAgentState(), { type: 'awaiting_approval' })), true)
+  assert.equal(isFinished(applyEvent(initialAgentState(), { type: 'done' })), true)
 })

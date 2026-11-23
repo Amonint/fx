@@ -4,7 +4,7 @@ import { createBiTools } from '../../lib/tools.mjs'
 import { logicalToolName } from '../../lib/report.mjs'
 
 const planInstructions = `You are a business intelligence reporting agent.
-Given the user's business question, write ONLY a short one-paragraph plan under the exact literal marker ---PLAN--- stating the filters/entities you will use, the chart type you intend to produce (one of: table, kpi, bar, line, area, pie, stacked-bar, horizontal-bar, dual-axis-line, scatter, funnel, heatmap, treemap), and the metric formula you will compute.
+Given the user's business question, write ONLY a short one-paragraph plan, in Spanish, under the exact literal marker ---PLAN--- stating the filters/entities you will use, the chart type you intend to produce (one of: table, kpi, bar, line, area, pie, stacked-bar, horizontal-bar, dual-axis-line, scatter, funnel, heatmap, treemap), and the metric formula you will compute.
 Choose the chart by the question: time series -> line or area; ranking or comparison across categories -> bar or horizontal-bar; share of a total with at most 6 categories -> pie; a single number -> kpi; use table only when the user asks for detail. Do not call any tool. Do not write ---RESULT---. Stop immediately after the plan paragraph.`
 
 const executeInstructions = `You are a business intelligence reporting agent. The user already approved a plan (repeated below); your only job now is to execute it with real tool calls, never with prose that merely looks like a tool call or fabricated data.

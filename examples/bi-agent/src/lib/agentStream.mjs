@@ -44,3 +44,7 @@ export function applyEvent(state, event) {
       return state
   }
 }
+
+export function isFinished(state) {
+  return state.done || state.awaitingApproval
+}

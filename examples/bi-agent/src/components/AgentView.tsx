@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { applyEvent, initialAgentState, parseStreamLine } from '../lib/agentStream.mjs'
+import { applyEvent, initialAgentState, isFinished, parseStreamLine } from '../lib/agentStream.mjs'
 import AgentOrb from './AgentOrb'
 import ApprovalCard from './ApprovalCard'
 import BiChart from './BiChart'
@@ -78,7 +78,7 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
           if (event) apply(event)
         }
       }
-      if (!state.done) {
+      if (!isFinished(state)) {
         apply({ type: 'error', message: 'La conexión se cortó antes de terminar la respuesta.' })
         apply({ type: 'done' })
       }
