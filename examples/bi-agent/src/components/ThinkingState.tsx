@@ -1,58 +1,53 @@
 import { useState } from 'react'
+import { stepLabel } from '../lib/agentStream.mjs'
 
-const STEPS = ['Interpretando pregunta', 'Redactando plan']
-const EXECUTE_STEPS = ['Consultando catálogo BI', 'Ejecutando consulta', 'Redactando conclusión']
+export type Step = { id: string; name: string; status: 'running' | 'done' | 'error' }
 
-export default function ThinkingState({
-  working = true,
-  phase = 'plan',
-}: {
-  working?: boolean
-  phase?: 'plan' | 'execute'
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const steps = phase === 'plan' ? STEPS : EXECUTE_STEPS
+const fallbackSteps: Step[] = [{ id: 'interpret', name: 'Interpretando pregunta', status: 'running' }]
+
+export default function ThinkingState({ steps, working = true }: { steps: Step[]; working?: boolean }) {
+  const [manual, setManual] = useState<boolean | null>(null)
+  const expanded = manual ?? working
+  const rows = steps.length ? steps : working ? fallbackSteps : []
+  const failed = rows.some((row) => row.status === 'error')
 
   return (
-    <div className="space-y-2">
+    <div className="flex w-full max-w-sm flex-col">
       <button
         type="button"
-        onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 rounded-md p-1 text-sm transition-colors hover:bg-muted"
+        aria-expanded={expanded}
+        onClick={() => setManual(!expanded)}
+        className="-mx-1.5 flex w-fit items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-muted"
       >
-        {working && (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="animate-spin text-muted-foreground">
-            <path d="M12 2l1.8 5.4h5.7l-4.6 3.3 1.8 5.4-4.7-3.4-4.7 3.4 1.8-5.4-4.6-3.3h5.7z" />
-          </svg>
-        )}
-        <span className={`font-medium ${working ? 'text-muted-foreground' : 'text-foreground'}`}>
-          {working ? 'Analizando…' : 'Análisis completado'}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className={working ? 'text-foreground' : 'text-muted-foreground'}>
+          <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" />
+        </svg>
+        <span role="status" className={working ? 'agent-shimmer text-[13px] font-medium whitespace-nowrap' : 'text-[13px] font-medium whitespace-nowrap text-muted-foreground'}>
+          {working ? 'Analizando' : failed ? 'Análisis con errores' : 'Análisis completado'}
         </span>
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          className={`ml-auto text-muted-foreground transition-transform ${expanded ? 'rotate-180' : ''}`}
-        >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`text-muted-foreground transition-transform duration-300 ${expanded ? 'rotate-180' : ''}`}>
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
 
-      {expanded && (
-        <div className="rounded-md border border-input bg-muted/30 p-3 space-y-1">
-          {steps.map((step, i) => (
-            <div key={step} className="flex items-center gap-2 text-sm">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-muted-foreground">
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-              <span className="text-muted-foreground">{step}</span>
-            </div>
-          ))}
+      <div className="grid transition-[grid-template-rows,opacity] duration-300" style={{ gridTemplateRows: expanded ? '1fr' : '0fr', opacity: expanded ? 1 : 0 }}>
+        <div className="overflow-hidden">
+          <ul className="relative mt-1 ml-[5px] flex flex-col gap-1 border-l border-border py-1 pl-4">
+            {rows.map((row) => (
+              <li key={row.id} className="agent-fade-up flex min-h-7 items-center gap-2 px-1.5 text-[12.5px]">
+                {row.status === 'running' && <span className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-border border-t-foreground" />}
+                {row.status === 'done' && (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-muted-foreground"><path d="M20 6L9 17l-5-5" /></svg>
+                )}
+                {row.status === 'error' && (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="shrink-0 text-destructive"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                )}
+                <span className={`min-w-0 truncate font-medium ${row.status === 'error' ? 'text-destructive' : 'text-foreground'}`}>{stepLabel(row.name)}</span>
+              </li>
+            ))}
+          </ul>
         </div>
-      )}
+      </div>
     </div>
   )
 }
