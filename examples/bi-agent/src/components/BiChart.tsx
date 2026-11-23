@@ -9,6 +9,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 const chartOptions = ['line', 'bar', 'area', 'pie', 'stacked-bar', 'horizontal-bar', 'dual-axis-line', 'scatter', 'funnel', 'heatmap', 'treemap', 'table']
 
+const chartLabels: Record<string, string> = {
+  line: 'Líneas', bar: 'Barras', area: 'Área', pie: 'Circular', 'stacked-bar': 'Barras apiladas', 'horizontal-bar': 'Barras horizontales',
+  'dual-axis-line': 'Doble eje', scatter: 'Dispersión', funnel: 'Embudo', heatmap: 'Mapa de calor', treemap: 'Treemap', table: 'Tabla',
+}
+
 type Report = {
   chart: string
   columns: { name: string }[]
@@ -22,7 +27,7 @@ type Report = {
 }
 
 function formatValue(value: unknown) {
-  return typeof value === 'number' ? value.toLocaleString() : String(value ?? '')
+  return typeof value === 'number' ? value.toLocaleString('es') : String(value ?? '')
 }
 
 export default function BiChart({ report }: { report: Report }) {
@@ -35,10 +40,10 @@ export default function BiChart({ report }: { report: Report }) {
   const data = useMemo(() => report.rows.map((row) => ({ ...row })), [report.rows])
   const option = useMemo(() => buildOption({ chart: type, rows: data, xKey, yKeys, title: report.title }), [type, data, xKey, yKeys, report.title])
   const meta = report.rowCount && report.rowCount > data.length
-    ? <p className="text-sm text-muted-foreground">Showing {data.length.toLocaleString()} of {report.rowCount.toLocaleString()} rows.</p>
+    ? <p className="text-sm text-muted-foreground">Mostrando {data.length.toLocaleString('es')} de {report.rowCount.toLocaleString('es')} filas.</p>
     : null
 
-  if (!data.length) return <><p className="text-muted-foreground">No rows matched this question.</p>{meta}</>
+  if (!data.length) return <><p className="text-sm text-muted-foreground">Ninguna fila coincide con esta pregunta. Prueba con otro periodo o filtro.</p>{meta}</>
   if (type === 'kpi') return (
     <>
       <InsightCard
@@ -60,11 +65,11 @@ export default function BiChart({ report }: { report: Report }) {
     <Card>
       <CardContent className="space-y-3">
         <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-          <label htmlFor="chart-type">Visualization</label>
+          <label htmlFor="chart-type">Visualización</label>
           <Select value={type} onValueChange={setType}>
             <SelectTrigger id="chart-type" size="sm"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {chartOptions.map((option) => <SelectItem key={option} value={option}>{option[0].toUpperCase() + option.slice(1)}</SelectItem>)}
+              {chartOptions.map((option) => <SelectItem key={option} value={option}>{chartLabels[option] ?? option}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>

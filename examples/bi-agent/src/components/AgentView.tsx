@@ -1,46 +1,67 @@
-import { useRef, useState } from 'react'
-import { splitPlanAndConclusion } from '../lib/report.mjs'
-import BiChart from './BiChart'
+import { useEffect, useRef, useState } from 'react'
+import { applyEvent, initialAgentState, parseStreamLine } from '../lib/agentStream.mjs'
+import AgentOrb from './AgentOrb'
 import ApprovalCard from './ApprovalCard'
+import BiChart from './BiChart'
+import RecommendationCard, { type RecommendationOption } from './RecommendationCard'
+import RecordsTable from './RecordsTable'
 import ThinkingState from './ThinkingState'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { AIChatInput } from '@/components/ui/interactive-ai-chat-input-with-micro-interactions'
 
-const quickPrompts = [
-  '¿Qué artes publicitarios tienen hoy un CPL mayor al promedio y deben pausarse?',
-  'Compara la inversión y leads entre Meta Ads y TikTok Ads por zona.',
-  'Muestra el histórico de impresiones de enero a agosto repartido por género en Meta Ads.',
+const defaultQuickPrompts = [
+  '¿Qué anuncios superan la meta de CPL en más de 30%?',
+  '¿Cuál es el CPL por país?',
+  '¿Qué combinación de edad y género tiene mejor CTR?',
 ]
 
-type Message = {
-  id: string
-  role: 'user' | 'agent'
-  plan: string
-  conclusion: string
-  report: any
-  done: boolean
-  error?: string
-  question?: string
-  awaitingApproval?: boolean
-  rejecting?: boolean
+type AgentState = ReturnType<typeof initialAgentState>
+type Message =
+  | { id: string; role: 'user'; text: string }
+  | { id: string; role: 'agent'; question: string; state: AgentState; showTable: boolean }
+
+function downloadCsv(report: { title?: string; columns: { name: string }[]; rows: Record<string, unknown>[] }) {
+  const cols = report.columns.map((column) => column.name)
+  const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
+  const csv = [cols.map(escape).join(','), ...report.rows.map((row) => cols.map((col) => escape(row[col])).join(','))].join('\n')
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  link.download = `${(report.title || 'reporte').replace(/[^\w-]+/g, '_')}.csv`
+  link.click()
+  URL.revokeObjectURL(link.href)
 }
 
-export default function AgentView({ accountChannel }: { accountChannel?: string }) {
+function recommendations(report: any): RecommendationOption[] {
+  if (!report?.rows?.length) return []
+  return [
+    { key: 'export', label: 'Exportar CSV', body: `Descarga las ${report.rows.length.toLocaleString('es')} filas de este resultado como CSV.`, cta: 'Exportar' },
+    { key: 'table', label: 'Ver tabla completa', body: 'Muestra los datos de este resultado en una tabla debajo de la gráfica.', cta: 'Ver tabla' },
+  ]
+}
+
+export default function AgentView({ accountChannel, quickPrompts = defaultQuickPrompts }: { accountChannel?: string; quickPrompts?: string[] }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
-  const rawText = useRef('')
+  const endRef = useRef<HTMLDivElement>(null)
+  const empty = messages.length === 0
+
+  useEffect(() => {
+    if (!empty) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages, empty])
+
+  const patchAgent = (id: string, change: (state: AgentState) => AgentState) =>
+    setMessages((previous) => previous.map((message) => (message.id === id && message.role === 'agent' ? { ...message, state: change(message.state) } : message)))
 
   async function stream(body: Record<string, unknown>, id: string) {
-    rawText.current = ''
-    const update = (patch: Partial<Message>) => {
-      setMessages((previous) => previous.map((message) => (message.id === id ? { ...message, ...patch } : message)))
-    }
+    let state = initialAgentState()
+    const apply = (event: any) => { state = applyEvent(state, event); const snapshot = state; patchAgent(id, () => snapshot) }
     try {
       const response = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => ({}))
-        update({ error: data.error || 'Request failed.', done: true, awaitingApproval: false })
+        apply({ type: 'error', message: data.error || `No se pudo conectar con el agente (código ${response.status}).` })
+        apply({ type: 'done' })
         return
       }
       const reader = response.body.getReader()
@@ -53,25 +74,17 @@ export default function AgentView({ accountChannel }: { accountChannel?: string 
         const lines = buffer.split('\n')
         buffer = lines.pop() || ''
         for (const line of lines) {
-          if (!line.trim()) continue
-          const event = JSON.parse(line)
-          if (event.type === 'text_delta') {
-            rawText.current += event.delta
-            const { plan, conclusion } = splitPlanAndConclusion(rawText.current)
-            update({ plan, conclusion })
-          } else if (event.type === 'report') {
-            update({ report: event.report })
-          } else if (event.type === 'error') {
-            update({ error: event.message })
-          } else if (event.type === 'awaiting_approval') {
-            update({ awaitingApproval: true })
-          } else if (event.type === 'done') {
-            update({ done: true, awaitingApproval: false })
-          }
+          const event = parseStreamLine(line)
+          if (event) apply(event)
         }
       }
+      if (!state.done) {
+        apply({ type: 'error', message: 'La conexión se cortó antes de terminar la respuesta.' })
+        apply({ type: 'done' })
+      }
     } catch (error) {
-      update({ error: (error as Error).message, done: true, awaitingApproval: false })
+      apply({ type: 'error', message: (error as Error).message || 'Error de red.' })
+      apply({ type: 'done' })
     } finally {
       setBusy(false)
     }
@@ -80,76 +93,113 @@ export default function AgentView({ accountChannel }: { accountChannel?: string 
   async function send(text: string) {
     if (!text.trim() || busy) return
     setBusy(true)
+    const scoped = accountChannel ? `Cuenta activa: ${accountChannel}. ${text}` : text
     const agentId = crypto.randomUUID()
-    const scopedPrompt = accountChannel ? `Cuenta activa: ${accountChannel}. ${text}` : text
     setMessages((previous) => [
       ...previous,
-      { id: crypto.randomUUID(), role: 'user', plan: '', conclusion: text, report: null, done: true },
-      { id: agentId, role: 'agent', plan: '', conclusion: '', report: null, done: false, question: scopedPrompt },
+      { id: crypto.randomUUID(), role: 'user', text },
+      { id: agentId, role: 'agent', question: scoped, state: initialAgentState(), showTable: false },
     ])
-    await stream({ prompt: scopedPrompt }, agentId)
+    await stream({ prompt: scoped }, agentId)
   }
 
-  async function decide(id: string, question: string, plan: string, decision: 'approve' | 'reject', feedback?: string) {
+  async function decide(message: Extract<Message, { role: 'agent' }>, decision: 'approve' | 'reject', feedback?: string) {
     if (busy) return
     setBusy(true)
-    setMessages((previous) => previous.map((message) => (message.id === id ? { ...message, awaitingApproval: false, rejecting: false } : message)))
-    await stream({ prompt: question, plan, decision, feedback }, id)
+    const plan = message.state.plan
+    patchAgent(message.id, (state) => ({ ...initialAgentState(), plan, steps: [], raw: state.raw }))
+    await stream({ prompt: message.question, plan, decision, feedback }, message.id)
+  }
+
+  async function retry(message: Extract<Message, { role: 'agent' }>) {
+    if (busy) return
+    setBusy(true)
+    patchAgent(message.id, () => initialAgentState())
+    await stream({ prompt: message.question }, message.id)
+  }
+
+  function accept(message: Extract<Message, { role: 'agent' }>, key: string) {
+    if (key === 'export' && message.state.report) downloadCsv(message.state.report)
+    if (key === 'table') setMessages((previous) => previous.map((item) => (item.id === message.id && item.role === 'agent' ? { ...item, showTable: true } : item)))
+  }
+
+  const composer = (
+    <AIChatInput
+      value={prompt}
+      onChange={setPrompt}
+      onSubmit={(text) => { setPrompt(''); send(text) }}
+      isLoading={busy}
+      placeholder="Pregúntale a tus datos…"
+      hint="Enter para enviar · Shift + Enter para nueva línea"
+      showAttachment={false}
+      showVoice={false}
+    />
+  )
+
+  if (empty) {
+    return (
+      <section className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-6 py-10 text-center">
+        <AgentOrb />
+        <h2 className="text-xl font-semibold text-foreground">¿Qué quieres saber de tus cuentas?</h2>
+        <div className="w-full text-left">{composer}</div>
+        <div className="flex flex-wrap justify-center gap-2">
+          {quickPrompts.map((quick) => (
+            <Button key={quick} variant="outline" size="sm" className="h-auto rounded-full py-1.5 whitespace-normal" onClick={() => send(quick)} disabled={busy}>
+              {quick}
+            </Button>
+          ))}
+        </div>
+      </section>
+    )
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-2">
-        {quickPrompts.map((quick) => (
-          <Button key={quick} variant="outline" size="sm" className="h-auto whitespace-normal rounded-full py-1.5" onClick={() => send(quick)} disabled={busy}>
-            {quick}
-          </Button>
-        ))}
-      </div>
-      <div className="flex flex-col gap-3">
-        {messages.map((message) => (
-          <div key={message.id} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            {message.role === 'user' ? (
-              <Card className="max-w-2xl bg-primary text-primary-foreground"><CardContent>{message.conclusion}</CardContent></Card>
-            ) : (
-              <Card className="max-w-2xl border-l-4 border-l-[var(--chart-4)]">
-                <CardContent className="space-y-3">
-                  {message.plan && <p className="text-sm italic text-muted-foreground">🧠 {message.plan}</p>}
-                  {message.conclusion && <p className="whitespace-pre-wrap text-sm">{message.conclusion}</p>}
-                  {!message.plan && !message.conclusion && !message.error && <ThinkingState working phase={message.question ? 'plan' : 'execute'} />}
-                  {message.awaitingApproval && (
-                    <ApprovalCard
-                      onApprove={() => decide(message.id, message.question!, message.plan, 'approve')}
-                      onReject={(feedback) => decide(message.id, message.question!, message.plan, 'reject', feedback)}
-                      busy={busy}
-                    />
+    <section className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4">
+      <div className="flex flex-1 flex-col gap-5 pt-2">
+        {messages.map((message) => {
+          if (message.role === 'user') {
+            return (
+              <div key={message.id} className="flex justify-end">
+                <p className="max-w-[85%] rounded-2xl bg-primary px-4 py-2.5 text-sm whitespace-pre-wrap text-primary-foreground">{message.text}</p>
+              </div>
+            )
+          }
+          const { state } = message
+          const working = !state.done && !state.awaitingApproval
+          const recs = state.done && !state.error ? recommendations(state.report) : []
+          return (
+            <div key={message.id} className="flex flex-col items-start gap-3">
+              <ThinkingState steps={state.steps} working={working} />
+              {state.plan && <p className="text-sm text-muted-foreground">{state.plan}</p>}
+              {state.awaitingApproval && (
+                <ApprovalCard
+                  busy={busy}
+                  onApprove={() => decide(message, 'approve')}
+                  onReject={(feedback) => decide(message, 'reject', feedback)}
+                />
+              )}
+              {state.report && (
+                <div className="w-full">
+                  <BiChart report={state.report} />
+                  {message.showTable && state.report.chart !== 'table' && (
+                    <div className="mt-3"><RecordsTable columns={state.report.columns.map((column: { name: string }) => column.name)} rows={state.report.rows} title={state.report.title} /></div>
                   )}
-                  {message.report && <BiChart report={message.report} />}
-                  {message.error && <p className="text-sm text-destructive">{message.error}</p>}
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        ))}
+                </div>
+              )}
+              {state.conclusion && <p className="text-sm whitespace-pre-wrap text-foreground">{state.conclusion}</p>}
+              {state.error && (
+                <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  <span>{state.error}</span>
+                  <Button variant="outline" size="sm" onClick={() => retry(message)} disabled={busy}>Reintentar</Button>
+                </div>
+              )}
+              {recs.length > 0 && <RecommendationCard options={recs} onAccept={(key) => accept(message, key)} />}
+            </div>
+          )
+        })}
+        <div ref={endRef} />
       </div>
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          send(prompt)
-          setPrompt('')
-        }}
-      >
-        <textarea
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          rows={2}
-          placeholder="Pregúntale a tus datos…"
-          required
-          className="flex-1 resize-y rounded-lg border border-input bg-transparent p-2.5 text-sm"
-        />
-        <Button type="submit" disabled={busy}>Enviar</Button>
-      </form>
+      <div className="sticky bottom-0 z-10 bg-app-bg pt-2 pb-2">{composer}</div>
     </section>
   )
 }

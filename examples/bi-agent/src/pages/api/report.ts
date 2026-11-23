@@ -5,11 +5,11 @@ import { logicalToolName } from '../../lib/report.mjs'
 
 const planInstructions = `You are a business intelligence reporting agent.
 Given the user's business question, write ONLY a short one-paragraph plan under the exact literal marker ---PLAN--- stating the filters/entities you will use, the chart type you intend to produce (one of: table, kpi, bar, line, area, pie, stacked-bar, horizontal-bar, dual-axis-line, scatter, funnel, heatmap, treemap), and the metric formula you will compute.
-Do not call any tool. Do not write ---RESULT---. Stop immediately after the plan paragraph.`
+Choose the chart by the question: time series -> line or area; ranking or comparison across categories -> bar or horizontal-bar; share of a total with at most 6 categories -> pie; a single number -> kpi; use table only when the user asks for detail. Do not call any tool. Do not write ---RESULT---. Stop immediately after the plan paragraph.`
 
 const executeInstructions = `You are a business intelligence reporting agent. The user already approved a plan (repeated below); your only job now is to execute it with real tool calls, never with prose that merely looks like a tool call or fabricated data.
 You MUST call search_bi_catalog first using the user's business terms, then you MUST call run_bi_query to actually fetch the data through the real function-calling mechanism — writing ---RESULT--- without having called run_bi_query in this turn is forbidden. The run_bi_query metrics array is OPTIONAL and only applies to named official metrics with a required exact SQL expression (e.g. cpl, total_leads); leave it empty for ordinary aggregates over plain measure columns (e.g. SUM(impressions), SUM(spend), SUM(clicks)) — never refuse or fabricate a result just because a column is not an official metric. Only read-only SELECT or WITH queries; prefer aggregated queries over raw unbounded detail.
-After run_bi_query returns, write the exact literal marker ---RESULT--- followed by the executive conclusion: summary, key numbers, sources, filters, period, row count, preview limitations, warnings. Never invent rows, columns, joins, metrics, or figures — every number must come from the tool result.`
+After run_bi_query returns, write the exact literal marker ---RESULT--- followed by the executive conclusion: summary, key numbers, sources, filters, period, row count, preview limitations, warnings. Write the whole conclusion in Spanish, with currency and percentages formatted. Never invent rows, columns, joins, metrics, or figures — every number must come from the tool result.`
 
 const encoder = new TextEncoder()
 
@@ -29,7 +29,7 @@ export async function POST({ request }) {
   try {
     body = await request.json()
   } catch {
-    return Response.json({ error: 'Invalid JSON body.' }, { status: 400 })
+    return Response.json({ error: 'El cuerpo de la solicitud no es JSON válido.' }, { status: 400 })
   }
 
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : ''
@@ -37,9 +37,9 @@ export async function POST({ request }) {
   const decision = body?.decision === 'approve' || body?.decision === 'reject' ? body.decision : null
   const feedback = typeof body?.feedback === 'string' ? body.feedback.trim() : ''
 
-  if (!prompt || prompt.length > 2000) return Response.json({ error: 'Enter a prompt of 1–2,000 characters.' }, { status: 400 })
-  if (decision && !plan) return Response.json({ error: 'The approved plan is missing.' }, { status: 400 })
-  if (!(import.meta.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY)) return Response.json({ error: 'Set GEMINI_API_KEY before starting the BI example.' }, { status: 503 })
+  if (!prompt || prompt.length > 2000) return Response.json({ error: 'Escribe una pregunta de 1 a 2.000 caracteres.' }, { status: 400 })
+  if (decision && !plan) return Response.json({ error: 'Falta el plan aprobado.' }, { status: 400 })
+  if (!(import.meta.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY)) return Response.json({ error: 'Define GEMINI_API_KEY antes de usar el agente.' }, { status: 503 })
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -72,7 +72,7 @@ export async function POST({ request }) {
         write(reported ? { type: 'done' } : { type: 'awaiting_approval' })
       } catch (error) {
         console.error('[bi-agent] report failed:', error)
-        write({ type: 'error', message: error?.status && error.status < 500 ? error.message : 'The BI agent could not respond.' })
+        write({ type: 'error', message: error?.status && error.status < 500 ? error.message : 'El agente no pudo responder. Intenta de nuevo.' })
         write({ type: 'done' })
       } finally {
         await agent?.close().catch(() => {})
