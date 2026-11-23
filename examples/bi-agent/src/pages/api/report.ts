@@ -1,6 +1,7 @@
 import { createFxEngine } from 'libfx'
 import { createGeminiFetch, geminiCredentials, geminiModel, geminiProvider } from '../../lib/gemini.mjs'
 import { createBiTools } from '../../lib/tools.mjs'
+import { logicalToolName } from '../../lib/report.mjs'
 
 const planInstructions = `You are a business intelligence reporting agent.
 Given the user's business question, write ONLY a short one-paragraph plan under the exact literal marker ---PLAN--- stating the filters/entities you will use, the chart type you intend to produce (one of: table, kpi, bar, line, area, pie, stacked-bar, horizontal-bar, dual-axis-line, scatter, funnel, heatmap, treemap), and the metric formula you will compute.
@@ -59,6 +60,8 @@ export async function POST({ request }) {
         try {
           for await (const event of turn) {
             if (event.type === 'text_delta') write({ type: 'text_delta', delta: event.delta })
+            else if (event.type === 'tool_start') write({ type: 'step_start', id: event.id, name: logicalToolName(event.name) })
+            else if (event.type === 'tool_end') write({ type: 'step_end', id: event.id, name: logicalToolName(event.name), isError: Boolean(event.isError) })
           }
           await turn.result
         } catch (error) {
