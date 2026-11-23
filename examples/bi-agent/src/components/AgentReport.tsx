@@ -1,21 +1,19 @@
 import { useMemo } from 'react'
-import { parseConclusion } from '../lib/parseConclusion.mjs'
+import { FileText } from 'lucide-react'
+import { parseConclusion, plainText } from '../lib/parseConclusion.mjs'
 import BiChart from './BiChart'
 import RecordsTable from './RecordsTable'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { ResearchReport, type ResearchReportSection } from '@/components/ui/research-report'
 
 const tile = 'bg-muted/60 rounded-[12px] p-3'
 
-export default function AgentReport({ report, conclusion, done, showTable }: { report: any; conclusion: string; done: boolean; showTable: boolean }) {
-  const parsed = useMemo(() => parseConclusion(conclusion), [conclusion])
-
-  const sections: ResearchReportSection[] = []
-  if (report) {
-    sections.push({ id: 'grafica', title: 'Visualización', content: <div className="whitespace-normal"><BiChart report={report} /></div> })
-  }
-  parsed.sections.forEach((section, index) => {
+function FullInsight({ insight, title, sources }: { insight: string; title: string; sources: string[] }) {
+  const parsed = useMemo(() => parseConclusion(insight), [insight])
+  const sections: ResearchReportSection[] = parsed.sections.map((section, index) => {
     const labeled = section.items.length > 0 && section.items.every((item) => item.label)
-    sections.push({
+    return {
       id: `sec-${index}`,
       title: section.title || 'Detalle',
       content: (
@@ -35,29 +33,50 @@ export default function AgentReport({ report, conclusion, done, showTable }: { r
           )}
         </div>
       ),
-    })
+    }
   })
-  if (showTable && report && report.chart !== 'table') {
-    sections.push({
-      id: 'tabla',
-      title: 'Tabla de datos',
-      content: <div className="whitespace-normal"><RecordsTable columns={report.columns.map((column: { name: string }) => column.name)} rows={report.rows} title={report.title} /></div>,
-    })
-  }
-
-  const sources = ((report?.sources as string[] | undefined) ?? []).map((name) => ({ id: name, label: `Tabla ${name}` }))
-
   return (
     <ResearchReport
       className="w-full"
-      viewportClassName="max-h-[75vh]"
-      title={report?.title || 'Resultado del análisis'}
-      badge={<span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-700">{done ? 'Actualizado ahora' : 'Redactando…'}</span>}
+      viewportClassName="max-h-[65vh]"
+      title={title}
       summaryTitle="Resumen ejecutivo"
       sourcesTitle="Fuentes de datos"
-      summary={parsed.summary || (done ? 'Sin resumen disponible para esta consulta.' : 'Redactando el resumen…')}
+      summary={parsed.summary || 'Sin resumen disponible para esta consulta.'}
       sections={sections}
-      sources={sources}
+      sources={sources.map((name) => ({ id: name, label: `Tabla ${name}` }))}
     />
+  )
+}
+
+export default function AgentReport({ reports, summary, insight, showTable }: { reports: any[]; summary: string; insight: string; showTable: boolean }) {
+  const title = reports[0]?.title || 'Resultado del análisis'
+  const sources = [...new Set(reports.flatMap((report) => (report.sources as string[] | undefined) ?? []))]
+  const withRows = reports.filter((report) => report.rows?.length)
+  const shown = withRows.length ? withRows : reports.slice(-1)
+  const last = shown[shown.length - 1]
+
+  return (
+    <div className="flex w-full flex-col gap-4">
+      {summary && <p className="text-[15px] leading-6 text-foreground">{plainText(summary)}</p>}
+      {shown.map((report, index) => <BiChart key={index} report={report} />)}
+      {showTable && last && last.chart !== 'table' && (
+        <RecordsTable columns={last.columns.map((column: { name: string }) => column.name)} rows={last.rows} title={last.title} />
+      )}
+      {insight && (
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button variant="outline" size="sm" className="w-fit"><FileText className="size-4" />Insight completo</Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>Insight completo</DialogTitle>
+              <DialogDescription>Resumen ejecutivo de toda la fuente de datos consultada.</DialogDescription>
+            </DialogHeader>
+            <FullInsight insight={insight} title={title} sources={sources} />
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
   )
 }

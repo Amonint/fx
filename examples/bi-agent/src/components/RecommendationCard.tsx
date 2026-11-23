@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 
 export type RecommendationOption = {
@@ -6,6 +6,8 @@ export type RecommendationOption = {
   body: string
   label: string
   cta: string
+  /** reemplaza el botón principal (p. ej. un diálogo de compartir) */
+  action?: ReactNode
 }
 
 export default function RecommendationCard({
@@ -57,9 +59,11 @@ export default function RecommendationCard({
           {others.length > 0 && (
             <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen((current) => !current)}>Alternativas</Button>
           )}
-          <Button size="sm" disabled={accepted} onClick={() => { setAccepted(true); onAccept(active.key) }}>
-            {accepted ? 'Listo' : active.cta}
-          </Button>
+          {active.action ?? (
+            <Button size="sm" disabled={accepted} onClick={() => { setAccepted(true); onAccept(active.key) }}>
+              {accepted ? 'Listo' : active.cta}
+            </Button>
+          )}
         </span>
       </div>
     </div>

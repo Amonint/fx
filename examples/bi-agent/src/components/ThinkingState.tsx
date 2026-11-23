@@ -9,7 +9,7 @@ export default function ThinkingState({ steps, working = true }: { steps: Step[]
   const [manual, setManual] = useState<boolean | null>(null)
   const expanded = manual ?? working
   const rows = steps.length ? steps : working ? fallbackSteps : []
-  const failed = rows.some((row) => row.status === 'error')
+  const failed = rows.length > 0 && rows[rows.length - 1].status === 'error' // un error ya recuperado no marca el análisis
 
   return (
     <div className="flex w-full max-w-sm flex-col">

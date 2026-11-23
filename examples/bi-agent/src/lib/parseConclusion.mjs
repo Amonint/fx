@@ -20,9 +20,10 @@ export function parseConclusion(text) {
     }
     const tag = bullet[1].match(labeled)
     const indented = /^\s/.test(raw)
-    const startsSection = tag && !indented && (!cur || !cur.fromHeading || (!cur.text && !cur.items.length))
+    const emptyWrapper = cur && cur.fromHeading && !cur.text && !cur.items.length && /^conclusi/i.test(cur.title)
+    const startsSection = tag && !indented && (!cur || !cur.fromHeading || emptyWrapper)
     if (startsSection) {
-      if (cur && cur.fromHeading && !cur.text && !cur.items.length) sections.pop()
+      if (emptyWrapper) sections.pop()
       open(plainText(tag[1]), plainText(tag[2]))
     } else {
       if (!cur) open('')

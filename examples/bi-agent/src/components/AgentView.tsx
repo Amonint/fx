@@ -4,6 +4,7 @@ import { applyEvent, initialAgentState, isFinished, parseStreamLine } from '../l
 import AgentOrb from './AgentOrb'
 import ApprovalCard from './ApprovalCard'
 import AgentReport from './AgentReport'
+import ShareDialog from './ShareDialog'
 import RecommendationCard, { type RecommendationOption } from './RecommendationCard'
 import ThinkingState from './ThinkingState'
 import { Button } from '@/components/ui/button'
@@ -34,7 +35,8 @@ function downloadCsv(report: { title?: string; columns: { name: string }[]; rows
 function recommendations(report: any): RecommendationOption[] {
   if (!report?.rows?.length) return []
   return [
-    { key: 'export', label: 'Exportar CSV', body: `Descarga las ${report.rows.length.toLocaleString('es')} filas de este resultado como CSV.`, cta: 'Exportar' },
+    { key: 'share', label: 'Compartir reporte', body: 'Envía este reporte a otra persona o crea un enlace de solo lectura para que cualquiera pueda verlo.', cta: 'Compartir', action: <ShareDialog label={report.title || 'Reporte del agente'} /> },
+    { key: 'export', label: 'Exportar CSV', body: 'Descarga los datos de este resultado como CSV.', cta: 'Exportar' },
     { key: 'table', label: 'Ver tabla completa', body: 'Muestra los datos de este resultado en una tabla debajo de la gráfica.', cta: 'Ver tabla' },
   ]
 }
@@ -178,8 +180,8 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
                   onReject={(feedback) => decide(message, 'reject', feedback)}
                 />
               )}
-              {(state.report || state.conclusion) && (
-                <AgentReport report={state.report} conclusion={state.conclusion} done={state.done} showTable={message.showTable} />
+              {(state.reports.length > 0 || state.summary) && (
+                <AgentReport reports={state.reports} summary={state.summary} insight={state.insight} showTable={message.showTable} />
               )}
               {state.error && (
                 <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

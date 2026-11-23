@@ -1,5 +1,7 @@
 import { splitPlanAndConclusion } from './report.mjs'
 
+const INSIGHT_MARKER = '---INSIGHT---'
+
 const labels = {
   search_bi_catalog: 'Consultando catálogo BI',
   run_bi_query: 'Ejecutando consulta',
@@ -10,7 +12,7 @@ export function stepLabel(name) {
 }
 
 export function initialAgentState() {
-  return { raw: '', plan: '', conclusion: '', report: null, steps: [], error: '', done: false, awaitingApproval: false }
+  return { raw: '', plan: '', conclusion: '', summary: '', insight: '', report: null, reports: [], steps: [], error: '', done: false, awaitingApproval: false }
 }
 
 export function parseStreamLine(line) {
@@ -26,14 +28,18 @@ export function applyEvent(state, event) {
   switch (event.type) {
     case 'text_delta': {
       const raw = state.raw + event.delta
-      return { ...state, raw, ...splitPlanAndConclusion(raw) }
+      const { plan, conclusion } = splitPlanAndConclusion(raw)
+      const at = conclusion.indexOf(INSIGHT_MARKER)
+      const summary = (at === -1 ? conclusion : conclusion.slice(0, at)).trim()
+      const insight = at === -1 ? '' : conclusion.slice(at + INSIGHT_MARKER.length).trim()
+      return { ...state, raw, plan, conclusion, summary, insight }
     }
     case 'step_start':
       return { ...state, steps: [...state.steps, { id: event.id, name: event.name, status: 'running' }] }
     case 'step_end':
       return { ...state, steps: state.steps.map((step) => (step.id === event.id ? { ...step, status: event.isError ? 'error' : 'done' } : step)) }
     case 'report':
-      return { ...state, report: event.report }
+      return { ...state, report: event.report, reports: [...state.reports, event.report] }
     case 'awaiting_approval':
       return { ...state, awaitingApproval: true }
     case 'error':

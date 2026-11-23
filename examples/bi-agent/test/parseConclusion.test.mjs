@@ -33,3 +33,10 @@ test('parseConclusion usa encabezados ### como secciones', () => {
   assert.equal(summary, 'Todo bien.')
   assert.deepEqual(sections, [{ title: 'Advertencias', text: '', items: [{ label: '', text: 'Sin filas en 2025' }] }])
 })
+
+test('viñetas con etiqueta bajo un encabezado real son ítems, no secciones', () => {
+  const { summary, sections } = parseConclusion('### Resumen\nEC lidera.\n\n### Cifras clave\n* **Colombia (CO):** $32.29\n* **México (MX):** $32.13\n\n### Fuentes y filtros\nTabla meta_geo_breakdown.')
+  assert.equal(summary, 'EC lidera.')
+  assert.deepEqual(sections.map((s) => s.title), ['Cifras clave', 'Fuentes y filtros'])
+  assert.deepEqual(sections[0].items, [{ label: 'Colombia (CO)', text: '$32.29' }, { label: 'México (MX)', text: '$32.13' }])
+})

@@ -39,25 +39,20 @@ export default function BiChart({ report }: { report: Report }) {
   const yKeys = report.yKeys?.length ? report.yKeys : columns.filter((key) => report.rows.some((row) => typeof row[key] === 'number'))
   const data = useMemo(() => report.rows.map((row) => ({ ...row })), [report.rows])
   const option = useMemo(() => buildOption({ chart: type, rows: data, xKey, yKeys, title: report.title }), [type, data, xKey, yKeys, report.title])
-  const meta = report.rowCount && report.rowCount > data.length
-    ? <p className="text-sm text-muted-foreground">Mostrando {data.length.toLocaleString('es')} de {report.rowCount.toLocaleString('es')} filas.</p>
-    : null
-
-  if (!data.length) return <><p className="text-sm text-muted-foreground">Ninguna fila coincide con esta pregunta. Prueba con otro periodo o filtro.</p>{meta}</>
+  if (!data.length) return <><p className="text-sm text-muted-foreground">Ninguna fila coincide con esta pregunta. Prueba con otro periodo o filtro.</p></>
   if (type === 'kpi') return (
     <>
       <InsightCard
         value={formatValue(data[0][yKeys[0]])}
         metric={yKeys[0]}
       />
-      {meta}
+      
     </>
   )
   if (type === 'table') return (
     <>
       <RecordsTable columns={columns} rows={data} title={report.title} />
-      {meta}
-      {report.warnings?.map((warning) => <p className="text-sm text-muted-foreground" key={warning}>{warning}</p>)}
+      
     </>
   )
 
@@ -74,8 +69,7 @@ export default function BiChart({ report }: { report: Report }) {
           </Select>
         </div>
         {option && <EChartFrame option={option} height={360} />}
-        {report.warnings?.map((warning) => <p className="text-sm text-muted-foreground" key={warning}>{warning}</p>)}
-      </CardContent>
+        </CardContent>
     </Card>
   )
 }

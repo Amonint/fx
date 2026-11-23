@@ -45,3 +45,19 @@ test('isFinished: done o awaiting_approval terminan el stream; sin ninguno es co
   assert.equal(isFinished(applyEvent(initialAgentState(), { type: 'awaiting_approval' })), true)
   assert.equal(isFinished(applyEvent(initialAgentState(), { type: 'done' })), true)
 })
+
+test('conclusión se divide en resumen corto e insight completo con ---INSIGHT---', () => {
+  let state = applyEvent(initialAgentState(), { type: 'text_delta', delta: '---PLAN--- p ---RESULT--- Ecuador tiene el CPL más bajo.' })
+  assert.equal(state.summary, 'Ecuador tiene el CPL más bajo.')
+  assert.equal(state.insight, '')
+  state = applyEvent(state, { type: 'text_delta', delta: '\n---INSIGHT---\n### Cifras\n* **EC:** 16.87' })
+  assert.equal(state.summary, 'Ecuador tiene el CPL más bajo.')
+  assert.equal(state.insight, '### Cifras\n* **EC:** 16.87')
+})
+
+test('varios eventos report acumulan gráficas y report apunta a la última', () => {
+  let state = applyEvent(initialAgentState(), { type: 'report', report: { title: 'a' } })
+  state = applyEvent(state, { type: 'report', report: { title: 'b' } })
+  assert.deepEqual(state.reports.map((r) => r.title), ['a', 'b'])
+  assert.equal(state.report.title, 'b')
+})
