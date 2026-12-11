@@ -11,7 +11,7 @@ import { periodQuery, type Route } from '@/lib/model.mjs'
 import { networkNames, setQuery } from '@/lib/useHashRoute'
 import { cn } from '@/lib/utils'
 
-const AD_NETWORKS = ['meta', 'tiktok', 'linkedin', 'x'] as const
+const AD_NETWORKS = ['meta', 'google', 'tiktok', 'linkedin', 'x'] as const
 const TABS = [[undefined, 'Rendimiento'], ['creatividades', 'Creatividades'], ['audiencia', 'Audiencia'], ['organico', 'Orgánico']] as const
 
 export default function CampaignsView({ route }: { route: Route }) {

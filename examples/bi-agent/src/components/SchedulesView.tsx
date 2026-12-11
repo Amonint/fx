@@ -15,7 +15,7 @@ type Schedule = { id: string; templateName?: string; network?: string; dataset?:
 // ponytail: schedules are saved but nothing sends them yet; needs a server-side job runner.
 const freqLabel: Record<string, string> = { daily: 'Diaria', weekly: 'Semanal', monthly: 'Mensual' }
 const days = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
-const nets = [['meta', 'Meta Ads'], ['instagram', 'Instagram'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads']] as const
+const nets = [['meta', 'Meta Ads'], ['google', 'Google Ads'], ['instagram', 'Instagram'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads']] as const
 const what = (i: Schedule) => i.dataset ?? i.templateName ?? 'Plantilla (legado)'
 const steps = ['Qué enviar', 'Cuándo', 'A quién', 'Revisar']
 

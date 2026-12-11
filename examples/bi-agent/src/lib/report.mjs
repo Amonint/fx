@@ -59,3 +59,10 @@ export function jsonSafe(value) {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, jsonSafe(item)]))
   return value
 }
+
+// Pedidos de datos personales: se niegan sin llegar al modelo. La base del asistente tampoco tiene esas columnas
+// (docs/seguridad.md); esto solo hace que la respuesta sea inmediata y siempre la misma.
+// ponytail: expresión estrecha; lo que se escape lo niegan las instrucciones del modelo y la falta de datos.
+const PERSONAL = /\b(correos?|e-?mails?|tel[eé]fonos?|celulares|n[uú]meros? de celular|c[eé]dulas?|direcciones|nombres(?: y apellidos)?)(?: electr[oó]nicos?)?(?:,? (?:y )?(?:correos?|tel[eé]fonos?|c[eé]dulas?))* (?:de |del )(?:todos |todas )?(?:los |las |cada |cada uno de los )?(inscrit|matriculad|leads?\b|interesad|postulant|estudiant|aspirant|persona|contacto|prospecto|alumn|admitid)/i
+export const asksForPersonalData = (text) => PERSONAL.test(text)
+export const PERSONAL_REFUSAL = 'No puedo entregar correos, teléfonos, cédulas ni nombres: no tengo acceso a datos personales. Las consultas del asistente solo ven cifras y atributos sin identificar a nadie. Pide esos datos a quien administra el CRM; aquí puedo darte cuántos inscritos hay por programa, centro o campaña.'

@@ -39,7 +39,7 @@ function Unmatched({ title, description, rows, columns, detail }: { title: strin
 
 const networkNames = (c: Campaign) => c.networks.map((n) => NETWORK_NAMES[n]).join(', ')
 
-// Solo lectura: el editor de cruce llega con los IDs (Fase 2).
+// Solo lectura: el CRM se cruza por IDs (ad_id, campaign_id, utm_id) y, como último recurso, por nombre (ingest.mjs).
 function CrossView({ query }: { query: Query }) {
   const viewer = useUser()?.role === 'viewer'
   const { data, error } = useApi<Overview>(`/api/overview${periodQuery(query)}`)
@@ -52,7 +52,7 @@ function CrossView({ query }: { query: Query }) {
     <section className="w-full space-y-6">
       <div className="space-y-2">
         <h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">Cruce pauta y CRM {data?.demo && <DemoBadge />}</h1>
-        <p className="text-muted-foreground text-sm">Las campañas se emparejan por nombre exacto. Estas no tienen pareja; la lista es de solo lectura.</p>
+        <p className="text-muted-foreground text-sm">Cada persona del CRM se cruza con la pauta por ID de anuncio, de campaña o utm_id; el nombre es el último recurso y se marca como débil. Estas campañas no tienen pareja; la lista es de solo lectura. Datos sintéticos.</p>
         {viewer && <p className="text-muted-foreground text-sm">Ves solo las campañas de las redes y cuentas que tienes asignadas.</p>}
       </div>
       {error && <p role="alert" className="text-destructive text-sm">No se pudo cargar el cruce: {error}</p>}
@@ -60,8 +60,21 @@ function CrossView({ query }: { query: Query }) {
       {data && cover && !error && (
         <>
           <p className="bg-subtle text-foreground rounded-lg px-3 py-2 text-sm">
-            Cruzan <b>{money(cover.spendMatched)}</b> de {money(cover.spendTotal)} invertidos ({percent(cover.spendMatched, cover.spendTotal)}) y <b>{count(cover.leadsMatched)}</b> de {count(cover.leadsTotal)} leads del CRM ({percent(cover.leadsMatched, cover.leadsTotal)}). {dateRange(data.period)}.
+            Cruzan <b>{money(cover.spendMatched)}</b> de {money(cover.spendTotal)} invertidos ({percent(cover.spendMatched, cover.spendTotal)}) y <b>{count(cover.leadsMatched)}</b> de {count(cover.leadsTotal)} leads del CRM ({percent(cover.leadsMatched, cover.leadsTotal)}). {dateRange(data.period)}. Cruce débil (solo por nombre): {count(cover.leadsWeak)} personas. Sin atribución: {count(cover.leadsUnattributed)} personas.
           </p>
+          <Card>
+            <CardHeader className="pb-0"><CardTitle className="text-base">Gasto que no se puede rastrear</CardTitle><CardDescription>Por red y motivo.</CardDescription></CardHeader>
+            <CardContent>
+              {!cover.untraceable.length ? <p className="text-muted-foreground text-sm">Todo el gasto del periodo se puede rastrear.</p> : (
+                <ul className="divide-border divide-y text-sm">{cover.untraceable.map((u) => (
+                  <li key={`${u.network}-${u.reason}`} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                    <span><b>{u.network.split(',').map((n) => NETWORK_NAMES[n as keyof typeof NETWORK_NAMES]).join(', ')}</b> <span className="text-muted-foreground">· {u.reason}</span></span>
+                    <span className="tabular-nums">{money(u.spend)}</span>
+                  </li>
+                ))}</ul>
+              )}
+            </CardContent>
+          </Card>
           <Unmatched title={`Pauta sin CRM (${pauta.length})`} description={`${money(cover.spendTotal - cover.spendMatched)} invertidos sin ningún lead con ese nombre.`} rows={pauta}
             detail={(c) => `${networkNames(c)} · sin leads en el CRM`}
             columns={[{ label: 'Red', value: networkNames, wide: true }, { label: 'Inversión', value: (c) => money(c.spend) }, { label: 'Motivo', value: () => 'Sin leads en el CRM con este nombre', wide: true }]} />

@@ -16,7 +16,7 @@ export type Goal = {
 }
 type State = { goals: Goal[]; campaigns: { network: string; campaign_name: string }[] }
 
-const NETWORKS: Record<string, string> = Object.fromEntries((['meta', 'tiktok', 'linkedin', 'x'] as const).map((n) => [n, NETWORK_NAMES[n]]))
+const NETWORKS: Record<string, string> = Object.fromEntries((['meta', 'google', 'tiktok', 'linkedin', 'x'] as const).map((n) => [n, NETWORK_NAMES[n]]))
 const METRIC = { spend: 'Inversión', leads: 'Leads', cpl: 'CPL' }
 const STATUS: Record<string, [string, string]> = {
   en_ritmo: ['En ritmo', 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'], adelantado: ['Adelantada', 'bg-brand-soft text-primary'],
