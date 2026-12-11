@@ -1,3 +1,4 @@
+import { useUser } from './session'
 import AccountDashboardView from './AccountDashboardView'
 import { accounts } from './AccountsView'
 import AgentView from './AgentView'
@@ -22,7 +23,14 @@ import Topbar from './Topbar'
 import { navigate, networkNames, useHashRoute } from '@/lib/useHashRoute'
 
 export default function AppShell() {
-  const route = useHashRoute()
+  const hashRoute = useHashRoute()
+  const user = useUser()
+  // Con el login apagado no hay usuarios: su ruta lleva a Inicio.
+  const route = !user && hashRoute.name === 'usuarios' ? { name: 'inicio' as const } : hashRoute
+  // El servidor es quien niega los datos; esto solo evita mostrar pantallas que no cargarían.
+  const blocked = user?.role === 'viewer' && (['conexiones', 'integraciones', 'agente-config', 'envios', 'usuarios', 'sincronizacion'].includes(route.name)
+    ? 'Esta sección es solo para administradores.'
+    : route.name === 'reportes' && accounts.some((a) => a.network === route.network) && !user.scopes.some((s) => s.network === route.network) && 'No tienes permiso para ver esta red.')
 
   return (
     <div className="bg-app-bg flex min-h-screen">
@@ -30,6 +38,7 @@ export default function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar route={route} />
         <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-6">
+          {blocked ? <p role="alert" className="border-border bg-surface text-muted-foreground rounded-xl border p-8 text-center text-sm">{blocked}</p> : <>
           {route.name === 'inicio' && <HomeView />}
           {route.name === 'informe' && <DailyReportView />}
           {route.name === 'conexiones' && (route.id ? <ConnectionDetailView id={route.id} /> : <ConnectionsView />)}
@@ -57,6 +66,7 @@ export default function AppShell() {
           {route.name === 'usuarios' && <UsersView />}
           {route.name === 'memorias' && <MemoryView />}
           {route.name === 'proximamente' && <ComingSoon label={route.label} />}
+          </>}
         </main>
       </div>
     </div>

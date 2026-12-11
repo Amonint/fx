@@ -1,6 +1,7 @@
 // Mock determinista de Meta Marketing API (contrato: meta-api-endpoints.md §4, §5, §7).
 // Columnas con el nombre técnico de la API. Campos que no existen en Meta llevan prefijo x_.
 import { mulberry32, allocate } from './prng.mjs'
+import { ecuadorToday } from '../today.mjs'
 
 export const ACCOUNT_ID = 'act_1234567890'
 export const ACCOUNT_NUMERIC_ID = '1234567890'
@@ -41,7 +42,7 @@ export const BREAKDOWN_LEAVES = {
   region: ['country', 'region'],
   'publisher_platform,platform_position': ['publisher_platform', 'platform_position'],
   'publisher_platform,impression_device': ['publisher_platform', 'impression_device'],
-  device_platform: ['device_platform'],
+  'publisher_platform,device_platform': ['publisher_platform', 'device_platform'],
 }
 
 // Métricas aditivas (se reparten entre segmentos conservando la suma exacta).
@@ -60,8 +61,11 @@ const CONVERSION_METRICS = new Set([
 const iso = (d) => d.toISOString().slice(0, 19) + '+0000'
 const day = (d) => d.toISOString().slice(0, 10)
 
-export function buildMetaAdsMock({ days = 243, today = new Date() } = {}) {
-  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
+// `facts` (filas de meta_ad_insights) fija la estructura y las cifras base; así el panel de Meta, el chat y la
+// exportación salen de los mismos datos. Sin `facts` el mock genera las suyas.
+export function buildMetaAdsMock({ days = 243, today = new Date(), facts = null } = {}) {
+  const factOf = new Map(facts?.map((f) => [`${f.adId}|${f.date}`, f]))
+  const start = new Date(`${ecuadorToday(today)}T00:00:00Z`)
   start.setUTCDate(start.getUTCDate() - (days - 1))
   const dateAt = (i) => { const d = new Date(start); d.setUTCDate(d.getUTCDate() + i); return d }
   const created = iso(new Date(start.getTime() - 30 * 86400000))
@@ -88,10 +92,11 @@ export function buildMetaAdsMock({ days = 243, today = new Date() } = {}) {
       special_ad_categories: '[]', start_time: created, created_time: created, updated_time: iso(dateAt(days - 1)),
       x_target_cpl: c.targetCpl,
     })
-    const adsetCount = 2 + Math.floor(rand() * 2)
+    const factAdsets = facts && new Map(facts.filter((f) => f.campaignName === c.name).map((f) => [f.adsetId, f.adsetName]))
+    const adsetCount = factAdsets ? factAdsets.size : 2 + Math.floor(rand() * 2)
     for (let si = 0; si < adsetCount; si++) {
       const adsetId = `${campaignId}${si}`
-      const adsetName = `AdSet_${si + 1}_${c.name.split('_')[0]}`
+      const adsetName = factAdsets?.get(adsetId) ?? `AdSet_${si + 1}_${c.name.split('_')[0]}`
       const inefficient = si === 0
       const ageMin = [18, 25][Math.floor(objRand() * 2)]
       const ageMax = Math.min(65, ageMin + 10 + Math.floor(objRand() * 20))
@@ -166,7 +171,7 @@ export function buildMetaAdsMock({ days = 243, today = new Date() } = {}) {
       const started = Math.max(0, Math.round(clicks * (0.03 + rand() * 0.04)))
       const reactions = Math.round(impressions * (0.01 + rand() * 0.02))
       const postEng = Math.round(reactions + clicks * (2 + rand() * 3))
-      const base = {
+      let base = {
         impressions, clicks, unique_clicks: Math.round(clicks * 0.88), inline_link_clicks: inline,
         outbound_clicks: Math.round(inline * 0.8), spend_cents: spendCents,
         actions_link_click: inline, actions_landing_page_view: Math.round(inline * (0.6 + rand() * 0.2)),
@@ -178,6 +183,22 @@ export function buildMetaAdsMock({ days = 243, today = new Date() } = {}) {
         actions_messaging_conversation_replied_7d: Math.round(started * (0.5 + rand() * 0.3)),
         action_values_purchase_cents: purchase * Math.round(180 + rand() * 120) * 100,
       }
+      const fact = factOf.get(`${ad.id}|${date}`)
+      let baseReach = reach
+      if (fact) {
+        baseReach = fact.reach
+        base = {
+          ...base,
+          impressions: fact.impressions, clicks: fact.clicks, unique_clicks: Math.round(fact.clicks * 0.88), inline_link_clicks: fact.inline,
+          outbound_clicks: Math.round(fact.inline * 0.8), spend_cents: Math.round(fact.spend * 100),
+          actions_link_click: fact.inline, actions_landing_page_view: Math.round(fact.inline * 0.7),
+          actions_post_engagement: fact.postEngagement, actions_page_engagement: fact.postEngagement,
+          actions_video_view: fact.videoViews, actions_lead: fact.leads, actions_purchase: fact.conversions,
+          actions_messaging_conversation_started_7d: fact.started, actions_messaging_first_reply: fact.firstReplies,
+          actions_messaging_conversation_replied_7d: fact.replied,
+          action_values_purchase_cents: fact.conversions * 24000,
+        }
+      }
       const rankings = {
         quality_ranking: inefficient ? 'BELOW_AVERAGE_35' : (rand() < 0.6 ? 'ABOVE_AVERAGE' : 'AVERAGE'),
         engagement_rate_ranking: rand() < 0.5 ? 'AVERAGE' : 'ABOVE_AVERAGE',
@@ -188,9 +209,25 @@ export function buildMetaAdsMock({ days = 243, today = new Date() } = {}) {
         campaign_id: c.id, campaign_name: c.name, adset_id: a.id, adset_name: a.name, ad_id: ad.id, ad_name: ad.name,
         objective: c.objective, optimization_goal: a.optimization_goal, buying_type: c.buying_type,
       }
-      insights.push({ ...ctx, breakdown_set: '', reach, ...base, ...rankings })
+      insights.push({ ...ctx, breakdown_set: '', reach: baseReach, ...base, ...rankings })
+      const byPublisher = {}
       for (const [leaf, cols] of Object.entries(BREAKDOWN_LEAVES)) {
         if (!cols.length) continue
+        if (leaf === 'publisher_platform,device_platform') {
+          // Reparte cada plataforma entre dispositivos para que ambos desgloses sumen lo mismo por plataforma.
+          const weights = Object.values(DEVICE_PLATFORMS).map((w) => w * (0.7 + rand() * 0.6))
+          for (const [publisher_platform, total] of Object.entries(byPublisher)) {
+            const parts = Object.fromEntries([...ADDITIVE, 'reach'].map((m) => [m, allocate(total[m], weights)]))
+            Object.keys(DEVICE_PLATFORMS).forEach((device_platform, k) => {
+              if (!parts.impressions[k]) return
+              const row = { ...ctx, breakdown_set: leaf, publisher_platform, device_platform }
+              for (const m of ADDITIVE) row[m] = parts[m][k]
+              row.reach = Math.min(row.impressions, parts.reach[k])
+              insights.push(row)
+            })
+          }
+          continue
+        }
         const segs = segments(leaf, rand)
         const impW = segs.map((s) => s.w * (0.6 + rand() * 0.8))
         const quality = segs.map((s, k) => impW[k] * s.q)
@@ -199,9 +236,13 @@ export function buildMetaAdsMock({ days = 243, today = new Date() } = {}) {
         segs.forEach((s, k) => {
           const imp = out.impressions[k]
           if (!imp) return
-          const row = { ...ctx, breakdown_set: leaf, reach: Math.min(imp, Math.round(reach * (impW[k] / impW.reduce((x, y) => x + y, 0)) * 1.05)), ...s.values }
+          const row = { ...ctx, breakdown_set: leaf, reach: Math.min(imp, Math.round(baseReach * (impW[k] / impW.reduce((x, y) => x + y, 0)) * 1.05)), ...s.values }
           for (const m of ADDITIVE) row[m] = out[m][k]
           insights.push(row)
+          if (leaf === 'publisher_platform,platform_position') {
+            const total = (byPublisher[row.publisher_platform] ??= Object.fromEntries([...ADDITIVE, 'reach'].map((m) => [m, 0])))
+            for (const m of [...ADDITIVE, 'reach']) total[m] += row[m]
+          }
         })
       }
     }
@@ -229,8 +270,6 @@ function segments(leaf, rand) {
       return Object.entries(POSITIONS).flatMap(([pp, p]) => Object.entries(p.positions).map(([platform_position, pw]) => ({ w: (pp === 'facebook' ? 3 : 1) * pw * jitter(), q: p.w, values: { publisher_platform: pp, platform_position } })))
     case 'publisher_platform,impression_device':
       return Object.entries(POSITIONS).flatMap(([pp, p]) => Object.entries(IMPRESSION_DEVICES).map(([impression_device, dq]) => ({ w: (pp === 'facebook' ? 3 : 1) * dq * jitter(), q: p.w * dq, values: { publisher_platform: pp, impression_device } })))
-    case 'device_platform':
-      return Object.entries(DEVICE_PLATFORMS).map(([device_platform, q]) => ({ w: q * jitter(), q, values: { device_platform } }))
     default:
       return []
   }

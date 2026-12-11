@@ -5,6 +5,7 @@ const INSIGHT_MARKER = '---INSIGHT---'
 const labels = {
   search_bi_catalog: 'Consultando catálogo BI',
   run_bi_query: 'Ejecutando consulta',
+  remember_fact: 'Guardando en memoria',
 }
 
 export function stepLabel(name) {
@@ -12,7 +13,7 @@ export function stepLabel(name) {
 }
 
 export function initialAgentState() {
-  return { raw: '', plan: '', conclusion: '', summary: '', insight: '', report: null, reports: [], steps: [], error: '', done: false, awaitingApproval: false }
+  return { raw: '', plan: '', conclusion: '', summary: '', insight: '', report: null, reports: [], remembered: [], steps: [], error: '', done: false, awaitingApproval: false }
 }
 
 export function parseStreamLine(line) {
@@ -40,6 +41,8 @@ export function applyEvent(state, event) {
       return { ...state, steps: state.steps.map((step) => (step.id === event.id ? { ...step, status: event.isError ? 'error' : 'done' } : step)) }
     case 'report':
       return { ...state, report: event.report, reports: [...state.reports, event.report] }
+    case 'memory':
+      return { ...state, remembered: [...state.remembered, event.content] }
     case 'awaiting_approval':
       return { ...state, awaitingApproval: true }
     case 'error':

@@ -3,35 +3,72 @@ import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { BREAKDOWN_FIELDS, EXPORT_FIELDS } from './export-catalog.mjs'
 import { METRICS, PAUTA_CPL, metricSql } from './metrics.mjs'
+import { addDays, ecuadorToday } from './today.mjs'
+import { currentAccess } from './access.mjs'
 import { loadPautaCrm } from './mock/pauta-crm.mjs'
 import { buildMetaAdsMock } from './mock/meta-ads.mjs'
 import { loadMetaAds } from './mock/load-meta-ads.mjs'
+import { insertMetaRows as replaceMetaRows } from './sync/metaInsightRows.mjs'
 import { loadNetworkTables } from './graph/networkDashboards.mjs'
 import { buildInstagramMock, loadInstagram } from './mock/instagram.mjs'
 
 const EXPORT_FIELD_BY_KEY = Object.fromEntries(EXPORT_FIELDS.map((f) => [f.key, f]))
 const maxRows = 500
-let previewRows = 100
-let allowedDomains = null
-
-// Límites del agente (dominios que puede consultar y filas de vista previa), fijados desde el panel de configuración.
-export function configureAgentLimits({ domains = null, rows = 100 } = {}) {
-  allowedDomains = Array.isArray(domains) && domains.length ? domains : null
-  previewRows = Math.min(Math.max(Number(rows) || 100, 10), maxRows - 1)
-}
 const NETWORK_BY_DOMAIN = { meta_ads: 'meta', tiktok: 'tiktok', linkedin: 'linkedin', x: 'x' }
 const AD_NETWORKS = Object.values(NETWORK_BY_DOMAIN)
+
+// Límites del agente para UNA petición (dominios del panel y filas de vista previa). Nada de estado global.
+const agentDomains = (domains) => (Array.isArray(domains) && domains.length ? domains : null)
 // pauta_diaria (dominio 'pauta') es visible si se permite alguna red de pauta; sus filas se recortan en scopePauta.
-const domainFilter = (column) => {
-  if (!allowedDomains) return ''
-  const pauta = allowedDomains.some((d) => NETWORK_BY_DOMAIN[d]) ? `${column} = 'pauta' OR ` : ''
-  return ` AND (${pauta}${column} IN (${allowedDomains.map(() => '?').join(', ')}))`
+const domainFilter = (column, allowed) => {
+  if (!allowed) return ''
+  const pauta = allowed.some((d) => NETWORK_BY_DOMAIN[d]) ? `${column} = 'pauta' OR ` : ''
+  return ` AND (${pauta}${column} IN (${allowed.map(() => '?').join(', ')}))`
 }
 
-// Recorta pauta_diaria a las redes permitidas en esta conexión: una vista temporal tapa a la real.
-export function scopePauta(db, networks) {
-  const list = AD_NETWORKS.filter((n) => networks.includes(n)).map((n) => `'${n}'`).join(', ')
-  db.exec(`CREATE TEMP VIEW pauta_diaria AS SELECT * FROM main.pauta_diaria WHERE network IN (${list || 'NULL'})`)
+const quote = (value) => `'${String(value).replaceAll("'", "''")}'`
+const metaId = (column) => `replace(${column}, 'act_', '')`
+
+// Condición SQL de las filas visibles de una red.
+function accountCondition(access, network, column) {
+  const accounts = access.scopes.filter((s) => s.network === network).map((s) => s.account)
+  if (accounts.includes('*')) return '1'
+  if (!accounts.length) return '0'
+  if (network === 'meta') return `${metaId(column)} IN (${accounts.map((a) => quote(a.replace('act_', ''))).join(', ')})`
+  return `${column} IN (${accounts.map(quote).join(', ')})`
+}
+
+// Tapa cada tabla de negocio con una vista temporal que solo tiene lo permitido. Lo que no está aquí queda vacío.
+function applyAccess(db, access) {
+  const pauta = AD_NETWORKS.map((n) => `(network = '${n}' AND ${accountCondition(access, n, 'account_name')})`).join(' OR ')
+  const ownAds = 'ad_id IN (SELECT ad_id FROM temp.meta_ad_insights)'
+  const rules = {
+    meta_ad_insights: accountCondition(access, 'meta', 'account_id'),
+    meta_audience_breakdown: ownAds,
+    meta_geo_breakdown: ownAds,
+    meta_platform_breakdown: ownAds,
+    meta_adsets: 'adset_id IN (SELECT adset_id FROM temp.meta_ad_insights)',
+    pauta_redes: pauta,
+    pauta_diaria: pauta,
+    // El CRM no tiene red: se ve lo de las campañas propias. Las que solo están en el CRM, solo el administrador.
+    crm_leads: `campaign_name IN (SELECT campaign_name FROM main.pauta_diaria WHERE ${pauta})`,
+  }
+  for (const name of ['ad_accounts', 'campaigns', 'adsets', 'ads', 'ad_creatives', 'custom_audiences', 'ads_insights']) rules[name] = accountCondition(access, 'meta', 'account_id')
+  const wholeNetwork = (network) => (access.scopes.some((s) => s.network === network && s.account === '*') ? '1' : '0')
+  const objects = db.prepare("SELECT name FROM main.sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite!_%' ESCAPE '!' AND name NOT LIKE '!_!_%' ESCAPE '!'").all()
+  // Primero meta_ad_insights: los desgloses se apoyan en su vista.
+  objects.sort((a, b) => (b.name === 'meta_ad_insights') - (a.name === 'meta_ad_insights'))
+  for (const { name } of objects) {
+    const network = /^(instagram|tiktok|linkedin|x)_/.exec(name)?.[1]
+    db.exec(`CREATE TEMP VIEW "${name}" AS SELECT * FROM main."${name}" WHERE ${rules[name] ?? (network ? wholeNetwork(network) : '0')}`)
+  }
+}
+
+// Recorta pauta_diaria a las redes dadas (además del recorte por usuario, si lo hay).
+export function scopePauta(db, networks, access = currentAccess()) {
+  const list = AD_NETWORKS.filter((n) => networks.includes(n)).map(quote).join(', ')
+  const own = access ? ` AND (${AD_NETWORKS.map((n) => `(network = '${n}' AND ${accountCondition(access, n, 'account_name')})`).join(' OR ')})` : ''
+  db.exec(`DROP VIEW IF EXISTS temp.pauta_diaria; CREATE TEMP VIEW pauta_diaria AS SELECT * FROM main.pauta_diaria WHERE network IN (${list || 'NULL'})${own}`)
 }
 const mutation = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|truncate)\b/i
 
@@ -54,13 +91,6 @@ const ages = ['18-24', '25-34', '35-44', '45-54']
 const genders = ['male', 'female', 'unknown']
 // ponytail: rolling window ending today so relative date presets (last_7d/last_30d/...) always have data, instead of a fixed 2026 range.
 const daySpan = 243
-const seedStart = new Date()
-seedStart.setDate(seedStart.getDate() - (daySpan - 1))
-function seedDate(day) {
-  const d = new Date(seedStart)
-  d.setDate(d.getDate() + day)
-  return d
-}
 
 // ponytail: real Meta Ads Insights shape (spend/impressions/reach/clicks/frequency/cpc/cpm/ctr/actions),
 // leads/conversions flattened from `actions` at seed-time the same way any ETL would when landing the API response.
@@ -79,7 +109,7 @@ function buildMetaAdInsights() {
         adId++
         const adName = `Creative_${adsetIndex + 1}_${adIndex + 1}`
         for (let day = 0; day < daySpan; day++) {
-          const date = seedDate(day).toISOString().slice(0, 10)
+          const date = addDays(today(), day - (daySpan - 1))
           const impressions = Math.round(800 + rand() * 4000)
           const reach = Math.round(impressions * (0.55 + rand() * 0.2))
           const frequency = Number((impressions / Math.max(reach, 1)).toFixed(2))
@@ -121,145 +151,6 @@ function buildMetaAdInsights() {
         }
       }
     }
-  }
-  return rows
-}
-
-// ponytail: real Meta Ads Insights breakdown shape (breakdowns=[age,gender]), aggregated from the ad-level rows.
-function buildMetaAudienceBreakdown(adRows) {
-  const rand = mulberry32(99)
-  const byCampaignAdDate = new Map()
-  for (const row of adRows) {
-    const [date, , campaignId, , , , adId, , , impressions, , clicks, , , , , , leads] = row
-    const key = `${date}|${campaignId}|${adId}`
-    byCampaignAdDate.set(key, { date, campaignId, adId, impressions, clicks, leads })
-  }
-  const rows = []
-  for (const { date, campaignId, adId, impressions, clicks, leads } of byCampaignAdDate.values()) {
-    const genderWeights = genders.map((gender) => (gender === 'unknown' ? rand() * 0.05 : rand()))
-    const genderTotal = genderWeights.reduce((sum, w) => sum + w, 0)
-    genders.forEach((gender, gIndex) => {
-      const genderShare = genderWeights[gIndex] / genderTotal
-      const ageWeights = ages.map(() => rand())
-      const ageTotal = ageWeights.reduce((sum, w) => sum + w, 0)
-      ages.forEach((age, aIndex) => {
-        const share = genderShare * (ageWeights[aIndex] / ageTotal)
-        const rowImpressions = Math.round(impressions * share)
-        if (!rowImpressions) return
-        rows.push([date, campaignId, adId, age, gender, rowImpressions, Math.round(clicks * share), Math.round(rowImpressions * (0.55 + rand() * 0.2)), Math.round(leads * share)])
-      })
-    })
-  }
-  return rows
-}
-
-const countries = ['EC', 'CO', 'PE', 'MX', 'US']
-const regionsByCountry = { EC: ['Pichincha', 'Guayas', 'Azuay'], CO: ['Bogotá D.C.', 'Antioquia'], PE: ['Lima'], MX: ['CDMX', 'Jalisco'], US: ['Florida'] }
-// ponytail: one representative city per region, mirrors real Meta Ads Insights breakdowns=[country,region] rows without exploding row count with a 4th split dimension.
-const cityByRegion = {
-  Pichincha: 'Quito', Guayas: 'Guayaquil', Azuay: 'Cuenca',
-  'Bogotá D.C.': 'Bogotá', Antioquia: 'Medellín',
-  Lima: 'Lima', CDMX: 'Ciudad de México', Jalisco: 'Guadalajara', Florida: 'Miami',
-}
-
-// ponytail: real Meta Ads Insights breakdown shape (breakdowns=[country,region]), aggregated from the ad-level rows.
-function buildMetaGeoBreakdown(adRows) {
-  const rand = mulberry32(21)
-  const byAdDate = new Map()
-  for (const row of adRows) {
-    const [date, , campaignId, , , , adId, , spend, impressions, reach, clicks, , , , , , leads] = row
-    byAdDate.set(`${date}|${adId}`, { date, campaignId, adId, spend, impressions, reach, clicks, leads })
-  }
-  const rows = []
-  for (const { date, campaignId, adId, spend, impressions, reach, clicks, leads } of byAdDate.values()) {
-    const countryWeights = countries.map((country) => (country === 'EC' ? 0.4 + rand() * 0.2 : rand() * 0.2))
-    const countryTotal = countryWeights.reduce((sum, w) => sum + w, 0)
-    countries.forEach((country, index) => {
-      const countryShare = countryWeights[index] / countryTotal
-      if (countryShare < 0.03) return
-      const regions = regionsByCountry[country]
-      const regionWeights = regions.map(() => rand())
-      const regionTotal = regionWeights.reduce((sum, w) => sum + w, 0)
-      regions.forEach((region, rIndex) => {
-        const share = countryShare * (regionWeights[rIndex] / regionTotal)
-        const rowImpressions = Math.round(impressions * share)
-        if (!rowImpressions) return
-        rows.push([date, campaignId, adId, country, region, cityByRegion[region], rowImpressions, Math.round(clicks * share), Number((spend * share).toFixed(2)), Math.round(reach * share), Math.round(leads * share)])
-      })
-    })
-  }
-  return rows
-}
-
-const interests = ['Educación online', 'Becas y financiamiento', 'Desarrollo profesional', 'Tecnología', 'Emprendimiento', 'Idiomas']
-const genderCodes = { male: 1, female: 2 }
-const optimizationGoals = ['LEAD_GENERATION', 'CONVERSATIONS', 'OFFSITE_CONVERSIONS', 'LINK_CLICKS']
-// ponytail: real Meta billing_event is constrained by optimization_goal, not free-floating — LINK_CLICKS goal bills per click, the rest bill per impression.
-const billingEventByGoal = { LEAD_GENERATION: 'IMPRESSIONS', CONVERSATIONS: 'IMPRESSIONS', OFFSITE_CONVERSIONS: 'IMPRESSIONS', LINK_CLICKS: 'LINK_CLICKS' }
-const attributionWindows = [
-  { event_type: 'CLICK_THROUGH', window_days: 7 },
-  { event_type: 'CLICK_THROUGH', window_days: 1 },
-  { event_type: 'VIEW_THROUGH', window_days: 1 },
-]
-
-// ponytail: real Marketing API AdSet.targeting field shape (age_min/age_max/genders/geo_locations/flexible_spec.interests) — a real resource field, not Ads Insights.
-function buildMetaAdsets(adRows) {
-  const rand = mulberry32(31)
-  const seen = new Map()
-  for (const row of adRows) {
-    const [, , campaignId, , adsetId, adsetName] = row
-    if (!seen.has(adsetId)) seen.set(adsetId, { adsetId, adsetName, campaignId })
-  }
-  return [...seen.values()].map(({ adsetId, adsetName, campaignId }) => {
-    const ageMin = [18, 25][Math.floor(rand() * 2)]
-    const ageMax = ageMin + 10 + Math.floor(rand() * 20)
-    const genderKeys = rand() < 0.3 ? ['male'] : rand() < 0.6 ? ['female'] : ['male', 'female']
-    const countries = ['EC', ...(rand() < 0.4 ? ['CO'] : [])]
-    const picks = [...interests].sort(() => rand() - 0.5).slice(0, 2 + Math.floor(rand() * 2))
-    const interestObjs = picks.map((name, index) => ({ id: `600${adsetId}${index}`, name }))
-    // ponytail: adsetIndex 0 is the "inefficient" cohort seeded in buildMetaAdInsights (same adsetId suffix) — correlate the goal with it so "CPL por optimization_goal" tells a real, reproducible story instead of random noise.
-    const inefficient = adsetId.slice(-1) === '0'
-    const optimizationGoal = rand() < 0.7
-      ? (inefficient ? 'LINK_CLICKS' : 'LEAD_GENERATION')
-      : optimizationGoals[Math.floor(rand() * optimizationGoals.length)]
-    const attributionSpec = [attributionWindows[Math.floor(rand() * attributionWindows.length)]]
-    const targeting = {
-      age_min: ageMin,
-      age_max: ageMax,
-      genders: genderKeys.map((key) => genderCodes[key]),
-      geo_locations: { countries },
-      flexible_spec: [{ interests: interestObjs }],
-    }
-    return [
-      adsetId, adsetName, campaignId, ageMin, ageMax,
-      JSON.stringify(genderKeys), JSON.stringify(countries), JSON.stringify(interestObjs), JSON.stringify(targeting),
-      optimizationGoal, billingEventByGoal[optimizationGoal], JSON.stringify(attributionSpec),
-    ]
-  })
-}
-
-const devicePlatforms = ['mobile_app', 'desktop', 'mobile_web']
-const publisherPlatforms = ['facebook', 'instagram', 'audience_network', 'messenger']
-
-// ponytail: real Meta Ads Insights breakdown shape (breakdowns=[device_platform,publisher_platform]), aggregated from the ad-level rows.
-function buildMetaPlatformBreakdown(adRows) {
-  const rand = mulberry32(55)
-  const rows = []
-  for (const row of adRows) {
-    const [date, , campaignId, , , , adId, , spend, impressions, , clicks, , , , , , leads] = row
-    const deviceWeights = devicePlatforms.map(() => rand())
-    const deviceTotal = deviceWeights.reduce((sum, w) => sum + w, 0)
-    devicePlatforms.forEach((devicePlatform, dIndex) => {
-      const deviceShare = deviceWeights[dIndex] / deviceTotal
-      const publisherWeights = publisherPlatforms.map((p) => (p === 'facebook' ? 0.4 + rand() * 0.2 : rand() * 0.2))
-      const publisherTotal = publisherWeights.reduce((sum, w) => sum + w, 0)
-      publisherPlatforms.forEach((publisherPlatform, pIndex) => {
-        const share = deviceShare * (publisherWeights[pIndex] / publisherTotal)
-        const rowImpressions = Math.round(impressions * share)
-        if (!rowImpressions) return
-        rows.push([date, campaignId, adId, devicePlatform, publisherPlatform, rowImpressions, Math.round(clicks * share), Number((spend * share).toFixed(2)), Math.round(leads * share)])
-      })
-    })
   }
   return rows
 }
@@ -358,23 +249,32 @@ function createDemoDatabase() {
     CREATE TABLE __bi_verified_queries (question TEXT NOT NULL, sql TEXT NOT NULL, title TEXT NOT NULL, chart TEXT NOT NULL);
   `)
 
-  loadMetaAds(db, buildMetaAdsMock({ days: daySpan }))
-
   const adRows = buildMetaAdInsights()
   const insertAd = db.prepare('INSERT INTO meta_ad_insights (date, account_id, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, spend, impressions, reach, clicks, frequency, cpc, cpm, ctr, actions_json, leads, conversions, target_cpl, conversations_started, first_replies, conversations_replied, inline_link_clicks, post_engagement, video_views) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
   for (const row of adRows) insertAd.run(...row)
 
-  const insertBreakdown = db.prepare('INSERT INTO meta_audience_breakdown (date, campaign_id, ad_id, age, gender, impressions, clicks, reach, leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  for (const row of buildMetaAudienceBreakdown(adRows)) insertBreakdown.run(...row)
-
-  const insertGeo = db.prepare('INSERT INTO meta_geo_breakdown (date, campaign_id, ad_id, country, region, city, impressions, clicks, spend, reach, leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  for (const row of buildMetaGeoBreakdown(adRows)) insertGeo.run(...row)
-
-  const insertPlatform = db.prepare('INSERT INTO meta_platform_breakdown (date, campaign_id, ad_id, device_platform, publisher_platform, impressions, clicks, spend, leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  for (const row of buildMetaPlatformBreakdown(adRows)) insertPlatform.run(...row)
-
-  const insertAdset = db.prepare('INSERT INTO meta_adsets (adset_id, adset_name, campaign_id, age_min, age_max, genders_json, countries_json, interests_json, targeting_json, optimization_goal, billing_event, attribution_spec_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  for (const row of buildMetaAdsets(adRows)) insertAdset.run(...row)
+  // Una sola fuente para Meta: el panel (mock de Graph) se construye a partir de estas filas, y las tablas de
+  // desglose que usan el chat y la exportación salen de ese mismo mock.
+  const facts = adRows.map((r) => ({
+    date: r[0], campaignName: r[3], adsetId: r[4], adsetName: r[5], adId: r[6], spend: r[8], impressions: r[9], reach: r[10], clicks: r[11],
+    leads: r[17], conversions: r[18], started: r[20], firstReplies: r[21], replied: r[22], inline: r[23], postEngagement: r[24], videoViews: r[25],
+  }))
+  loadMetaAds(db, buildMetaAdsMock({ days: daySpan, facts }))
+  db.exec(`
+    INSERT INTO meta_audience_breakdown (date, campaign_id, ad_id, age, gender, impressions, clicks, reach, leads)
+      SELECT date_start, campaign_id, ad_id, age, gender, impressions, clicks, reach, actions_lead FROM ads_insights WHERE breakdown_set = 'age,gender';
+    INSERT INTO meta_geo_breakdown (date, campaign_id, ad_id, country, region, city, impressions, clicks, spend, reach, leads)
+      SELECT date_start, campaign_id, ad_id, country, region,
+        CASE region WHEN 'Pichincha' THEN 'Quito' WHEN 'Guayas' THEN 'Guayaquil' WHEN 'Azuay' THEN 'Cuenca' WHEN 'Bogotá D.C.' THEN 'Bogotá' WHEN 'Antioquia' THEN 'Medellín' WHEN 'Jalisco' THEN 'Guadalajara' WHEN 'Florida' THEN 'Miami' ELSE region END,
+        impressions, clicks, spend, reach, actions_lead FROM ads_insights WHERE breakdown_set = 'region';
+    INSERT INTO meta_platform_breakdown (date, campaign_id, ad_id, device_platform, publisher_platform, impressions, clicks, spend, leads)
+      SELECT date_start, campaign_id, ad_id, device_platform, publisher_platform, impressions, clicks, spend, actions_lead FROM ads_insights WHERE breakdown_set = 'publisher_platform,device_platform';
+    INSERT INTO meta_adsets (adset_id, adset_name, campaign_id, age_min, age_max, genders_json, countries_json, interests_json, targeting_json, optimization_goal, billing_event, attribution_spec_json)
+      SELECT id, name, campaign_id, json_extract(targeting, '$.age_min'), json_extract(targeting, '$.age_max'),
+        (SELECT json_group_array(CASE value WHEN 1 THEN 'male' ELSE 'female' END) FROM json_each(targeting, '$.genders')),
+        json_extract(targeting, '$.geo_locations.countries'), json_extract(targeting, '$.flexible_spec[0].interests'),
+        targeting, optimization_goal, billing_event, attribution_spec FROM adsets;
+  `)
 
   loadInstagram(db, buildInstagramMock({ days: daySpan }))
 
@@ -594,8 +494,8 @@ function createDemoDatabase() {
 // ponytail: el demo se siembra una vez a .data/bi.sqlite y se reabre read-only; se resiembra si cambia el día
 // (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
 const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
-const today = () => new Date().toISOString().slice(0, 10)
-const SCHEMA_VERSION = 2 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
+const today = () => ecuadorToday()
+const SCHEMA_VERSION = 3 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
 
 function seededIsFresh(path) {
   if (!existsSync(path)) return false
@@ -609,6 +509,22 @@ function seededIsFresh(path) {
   }
 }
 
+// Al resembrar (cambio de día) se conservan las filas que trajo una sincronización real.
+function keepSyncedRows(mem, path) {
+  if (!existsSync(path)) return
+  const old = new DatabaseSync(path, { readOnly: true })
+  try {
+    const rows = old.prepare('SELECT * FROM meta_ad_insights WHERE account_id <> ?').all(metaAccountId)
+    // `id` lo asigna la base nueva.
+    if (rows.length) replaceMetaRows(mem, rows.map(({ id, ...row }) => row))
+  } catch (error) {
+    // Una base de una versión anterior sin esas tablas no tiene nada que conservar; lo demás se avisa.
+    if (!/no such table/.test(error.message)) console.error('No se conservaron las filas sincronizadas:', error.message)
+  } finally {
+    old.close()
+  }
+}
+
 export function seedDatabase(path = seededPath) {
   const mem = createDemoDatabase()
   const tmp = `${path}.${process.pid}.tmp`
@@ -618,6 +534,7 @@ export function seedDatabase(path = seededPath) {
     seed.run('date', `${SCHEMA_VERSION}:${today()}`)
     seed.run('synced_at', new Date().toISOString())
     mkdirSync(dirname(path), { recursive: true })
+    keepSyncedRows(mem, path)
     rmSync(tmp, { force: true })
     mem.exec(`VACUUM INTO '${tmp.replaceAll("'", "''")}'`)
     renameSync(tmp, path)
@@ -628,11 +545,13 @@ export function seedDatabase(path = seededPath) {
   return path
 }
 
-export function openDatabase() {
+export function openDatabase(access = currentAccess()) {
   const path = process.env.BI_SQLITE_PATH
-  if (path && existsSync(path)) return new DatabaseSync(path, { readOnly: true })
-  if (!seededIsFresh(seededPath)) seedDatabase(seededPath)
-  return new DatabaseSync(seededPath, { readOnly: true })
+  const custom = path && existsSync(path)
+  if (!custom && !seededIsFresh(seededPath)) seedDatabase(seededPath)
+  const db = new DatabaseSync(custom ? path : seededPath, { readOnly: true })
+  if (access) applyAccess(db, access)
+  return db
 }
 
 export function validateSql(sql) {
@@ -641,6 +560,8 @@ export function validateSql(sql) {
   const normalized = sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ').trim()
   if (!/^(select|with)\b/i.test(normalized)) throw new Error('Only SELECT queries are allowed.')
   if (normalized.includes(';')) throw new Error('Multiple SQL statements are not allowed.')
+  // `main.tabla` saltaría las vistas que recortan por permisos.
+  if (/\b(main|temp)["`\]']?\s*\./i.test(normalized)) throw new Error('Schema-qualified table names are not allowed.')
   if (mutation.test(normalized)) throw new Error('The query contains a write or administrative SQL operation.')
   return normalized
 }
@@ -662,14 +583,15 @@ function likeTerms(query) {
   return String(query || '').toLowerCase().split(/\s+/).map((term) => term.replace(/[^a-z0-9_áéíóúñ-]/gi, '')).filter(Boolean)
 }
 
-export function searchBiCatalog(query, limit = 10) {
+export function searchBiCatalog(query, limit = 10, { domains } = {}) {
+  const allowedDomains = agentDomains(domains)
   const terms = likeTerms(query)
   if (!terms.length) return { tables: [], relationships: [], metrics: [], verifiedQueries: [] }
   const db = openDatabase()
   try {
     const tableMatches = terms.map(() => `(lower(t.name || ' ' || t.description || ' ' || t.domain) LIKE ? OR lower(c.column_name || ' ' || c.description || ' ' || c.synonyms) LIKE ?)`).join(' OR ')
     const tableParams = terms.flatMap((term) => [`%${term}%`, `%${term}%`])
-    const matches = db.prepare(`SELECT DISTINCT t.name FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE (${tableMatches})${domainFilter('t.domain')} LIMIT ?`).all(...tableParams, ...(allowedDomains ?? []), limit).map(({ name }) => name)
+    const matches = db.prepare(`SELECT DISTINCT t.name FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE (${tableMatches})${domainFilter('t.domain', allowedDomains)} LIMIT ?`).all(...tableParams, ...(allowedDomains ?? []), limit).map(({ name }) => name)
     if (!matches.length) return { tables: [], relationships: [], metrics: [], verifiedQueries: [] }
     const placeholders = matches.map(() => '?').join(', ')
     const tables = db.prepare(`SELECT t.name, t.description, t.domain, json_group_array(json_object('name', c.column_name, 'description', c.description, 'type', c.business_type, 'role', c.role, 'synonyms', c.synonyms)) AS columns FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE t.name IN (${placeholders}) GROUP BY t.name ORDER BY t.name`).all(...matches).map((table) => ({ ...table, columns: JSON.parse(table.columns).filter((column) => column.name !== null) }))
@@ -694,30 +616,32 @@ export function getMetricDefinitions(names = []) {
   }
 }
 
-function documentedTables() {
+function documentedTables(allowedDomains) {
   const db = openDatabase()
   try {
-    return new Set(db.prepare(`SELECT name FROM __bi_tables WHERE 1 = 1${domainFilter('domain')}`).all(...(allowedDomains ?? [])).map(({ name }) => name))
+    return new Set(db.prepare(`SELECT name FROM __bi_tables WHERE 1 = 1${domainFilter('domain', allowedDomains)}`).all(...(allowedDomains ?? [])).map(({ name }) => name))
   } finally {
     db.close()
   }
 }
 
-function validateCatalogTables(sql) {
+function validateCatalogTables(sql, domains) {
   const references = [...sql.matchAll(/\b(?:from|join)\s+["`]?([a-zA-Z_][\w]*)["`]?/gi)].map((match) => match[1])
   const ctes = [...sql.matchAll(/(?:\bwith|,)\s*([a-zA-Z_][\w]*)\s+as\s*\(/gi)].map((match) => match[1])
-  const known = documentedTables()
+  const known = documentedTables(domains)
   for (const table of references) {
     if (!known.has(table) && !ctes.includes(table)) throw new Error(`The table "${table}" is not documented in the BI catalog.`)
   }
 }
 
-export function queryDatabase(sql, params) {
+export function queryDatabase(sql, params, { domains, rows: previewLimit = 100, access = currentAccess() } = {}) {
   const normalized = validateSql(sql)
-  validateCatalogTables(normalized)
-  const db = openDatabase()
+  const allowedDomains = agentDomains(domains)
+  const previewRows = Math.min(Math.max(Number(previewLimit) || 100, 10), maxRows - 1)
+  validateCatalogTables(normalized, allowedDomains)
+  const db = openDatabase(access)
   try {
-    if (allowedDomains) scopePauta(db, allowedDomains.map((d) => NETWORK_BY_DOMAIN[d]))
+    if (allowedDomains) scopePauta(db, allowedDomains.map((d) => NETWORK_BY_DOMAIN[d]), access)
     const bind = params ? [params] : []
     const rowCount = db.prepare(`SELECT COUNT(*) AS count FROM (${normalized})`).get(...bind).count
     const rows = db.prepare(`SELECT * FROM (${normalized}) LIMIT ?`).all(...bind, Math.min(maxRows, previewRows + 1))

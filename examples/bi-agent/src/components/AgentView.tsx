@@ -46,6 +46,8 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  const conversationId = useRef('')
+  conversationId.current ||= crypto.randomUUID()
   const empty = messages.length === 0
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
     let state = initialAgentState()
     const apply = (event: any) => { state = applyEvent(state, event); const snapshot = state; patchAgent(id, () => snapshot) }
     try {
-      const response = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const response = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, conversationId: conversationId.current }) })
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => ({}))
         apply({ type: 'error', message: data.error || `No se pudo conectar con el agente (código ${response.status}).` })
@@ -173,6 +175,9 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
             <div key={message.id} className="flex flex-col items-start gap-3">
               <ThinkingState steps={state.steps} working={working} />
               {state.plan && <p className="text-sm text-muted-foreground">{plainText(state.plan)}</p>}
+              {state.remembered.map((fact: string) => (
+                <p key={fact} className="bg-brand-soft rounded-lg px-3 py-2 text-sm">Guardado en <a href="#/memorias" className="text-primary font-medium underline-offset-4 hover:underline">Memorias</a>: {fact}</p>
+              ))}
               {state.awaitingApproval && (
                 <ApprovalCard
                   busy={busy}

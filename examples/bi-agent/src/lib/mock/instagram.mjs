@@ -11,6 +11,7 @@
 // Datos derivados: ninguno aquí; tasas y rankings los calcula la app (src/lib/graph/instagramDashboard.mjs) y se marcan `derived` en docs.
 // Limitaciones: sin stories ni lives; sin `profile_activity`/`navigation`; demografía solo con `breakdown` simple (age|gender|country|city)
 //   y timeframe this_week|this_month (la lista completa de timeframes no pudo confirmarse); sin token ni permisos; sin límite de 30 días en since/until.
+import { ecuadorToday } from '../today.mjs'
 import { mulberry32, allocate } from './prng.mjs'
 import { GraphError } from '../graph/errors.mjs'
 
@@ -192,7 +193,7 @@ function accountInsights(db, params) {
   const type = params.metric_type || 'time_series'
   if (!['time_series', 'total_value'].includes(type)) throw bad('metric_type must be time_series or total_value')
   if (type === 'time_series' && metrics.some((m) => m !== 'reach')) throw bad('metric_type=time_series is only supported for reach; use metric_type=total_value')
-  const today = new Date().toISOString().slice(0, 10)
+  const today = ecuadorToday()
   const until = params.until ? unixToDate(params.until, 'until') : today
   const since = params.since ? unixToDate(params.since, 'since') : new Date(Date.parse(until) - 86400000).toISOString().slice(0, 10)
   if (since > until) throw bad('since must be earlier than until')

@@ -2,6 +2,7 @@
 import { BREAKDOWN_LEAVES } from '../mock/meta-ads.mjs'
 import { INSIGHT_FIELDS, KNOWN_BREAKDOWNS, ALLOWED_BREAKDOWNS } from './catalog.mjs'
 import { invalidParam, unsupported, GraphError } from './errors.mjs'
+import { ecuadorToday } from '../today.mjs'
 
 const LEVELS = ['account', 'campaign', 'adset', 'ad']
 const LEVEL_COLS = {
@@ -41,7 +42,8 @@ const PRESETS = {
 
 const iso = (d) => d.toISOString().slice(0, 10)
 const shift = (d, n) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n); return x }
-const todayUtc = () => { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate())) }
+// Medianoche UTC de la fecha de Ecuador: la aritmética de días sigue en UTC.
+const todayUtc = () => new Date(`${ecuadorToday()}T00:00:00Z`)
 
 export function parseList(v) {
   if (v === undefined || v === null || v === '') return []
@@ -146,9 +148,9 @@ function bucketDates(b, key, since, until) {
   return [start, end > until ? until : end]
 }
 
-function aggregate(db, { leaf, groupCols, since, until, bucket, where, params }) {
+function aggregate(db, { leaf, groupCols, pick = [], since, until, bucket, where, params }) {
   const sums = SUMS.map((c) => `SUM(${c}) AS ${c}`).join(', ')
-  const sel = [...groupCols, `${bucket.sql} AS bucket`].join(', ')
+  const sel = [...groupCols, ...pick.map((c) => `MAX(${c}) AS ${c}`), `${bucket.sql} AS bucket`].join(', ')
   const grp = [...groupCols, 'bucket'].join(', ')
   const sql = `SELECT ${sel}, ${sums}, SUM(reach) AS sum_reach, MAX(reach) AS max_reach, COUNT(DISTINCT date_start) AS days,
       MAX(date_start || '|' || COALESCE(quality_ranking, '') || '|' || COALESCE(engagement_rate_ranking, '') || '|' || COALESCE(conversion_rate_ranking, '')) AS last_rank
@@ -246,8 +248,10 @@ export function queryInsights(db, { scope, params }) {
   const post = []
   applyFilters(params.filtering, where, sqlParams, post)
 
-  const groupCols = [...LEVEL_COLS[level], ...breakdownCols]
-  let rows = aggregate(db, { leaf, groupCols, since, until, bucket: b, where, params: sqlParams })
+  // Nivel cuenta: una sola fila que suma todas las cuentas, no una por cuenta sincronizada.
+  const pick = level === 'account' ? LEVEL_COLS.account : []
+  const groupCols = level === 'account' ? [...breakdownCols] : [...LEVEL_COLS[level], ...breakdownCols]
+  let rows = aggregate(db, { leaf, groupCols, pick, since, until, bucket: b, where, params: sqlParams })
   for (const f of post) {
     const get = METRIC_NUMERIC[f.field]
     if (!get || !cmp[f.operator]) throw invalidParam(`filtering "${f.field} ${f.operator}" is not supported`)

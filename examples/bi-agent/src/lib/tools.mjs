@@ -6,7 +6,7 @@ function compactSql(value) {
   return String(value).toLowerCase().replace(/\s+/g, '')
 }
 
-export function createBiTools(onReport) {
+export function createBiTools(onReport, limits = {}) {
   return [
   {
     name: 'search_bi_catalog',
@@ -19,7 +19,7 @@ export function createBiTools(onReport) {
     },
     idempotent: true,
     execute(input) {
-      return JSON.stringify(searchBiCatalog(input.query))
+      return JSON.stringify(searchBiCatalog(input.query, 10, limits))
     },
   },
   {
@@ -55,7 +55,7 @@ export function createBiTools(onReport) {
         period = resolveDatePreset(input.period.preset, input.period)
         params = Object.fromEntries(Object.entries(period).filter(([key]) => new RegExp(`:${key}\\b`).test(input.sql)))
       }
-      const result = queryDatabase(input.sql, params)
+      const result = queryDatabase(input.sql, params, limits)
       const selected = chooseChart(result.rows, input.chart, input.xKey, input.yKeys)
       const metricDefinitions = getMetricDefinitions(input.metrics)
       if ((input.metrics?.length || 0) !== metricDefinitions.length) throw new Error('Every requested metric must exist in the BI catalog.')

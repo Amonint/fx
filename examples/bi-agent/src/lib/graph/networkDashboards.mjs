@@ -3,9 +3,15 @@
 // Cada panel: { title, question, chart, xKey, yKeys, rows, columns? }. Las claves de las filas son etiquetas
 // en español (los builders de ECharts usan la clave como nombre de serie).
 // origen: 'api' = campo devuelto tal cual; 'derived' = calculado aquí (se marca en kpi.derived / panel.derived).
-import { ADVERTISER_ID, createTikTokMock } from '../mock/tiktok-ads.mjs'
-import { handleLinkedIn } from '../mock/linkedin-ads.mjs'
+import { ADVERTISER_ID, createTikTokMock, DEFAULT_END_DATE } from '../mock/tiktok-ads.mjs'
+import { buildLinkedInDataset, handleLinkedIn } from '../mock/linkedin-ads.mjs'
 import { createXMock } from '../mock/x-ads.mjs'
+import { addDays, daysBetween, ecuadorToday } from '../today.mjs'
+
+// Los mocks tienen fechas propias: se pide su último tramo y se desplaza para que termine hoy, igual que en
+// pauta_diaria (mismo desplazamiento, así el panel y el chat muestran las mismas cifras por día).
+const LAST_X_DAY = '2026-11-22'
+const redate = (rows, shift) => rows.map((r) => ({ ...r, date: addDays(r.date, shift) }))
 
 const J = JSON.stringify
 const n = (v) => (v === undefined || v === null || v === '-' ? 0 : Number(v))
@@ -13,20 +19,22 @@ const r2 = (v) => Math.round(v * 100) / 100
 const div = (a, b) => (b ? a / b : 0)
 
 // ------------------------------------------------------------------ TikTok
-export function getTikTokDashboard() {
-  const mock = createTikTokMock()
+export function getTikTokDashboard({ today = ecuadorToday() } = {}) {
+  const mock = createTikTokMock({ days: 243 })
+  const shift = daysBetween(DEFAULT_END_DATE, today)
+  const period = { from: addDays(today, -29), to: today }
   const get = (path, query) => {
     const res = mock.handle({ method: 'GET', path: `/open_api/v1.3${path}`, query: { advertiser_id: ADVERTISER_ID, ...query } })
     if (res.body.code !== 0) throw new Error(`TikTok ${path}: ${res.body.message}`)
     return res.body.data
   }
   const report = (level, dims, metrics) => get('/report/integrated/get/', {
-    report_type: 'BASIC', data_level: level, dimensions: J(dims), metrics: J(metrics), start_date: '2026-06-01', end_date: '2026-06-30', page_size: '1000',
+    report_type: 'BASIC', data_level: level, dimensions: J(dims), metrics: J(metrics), start_date: addDays(DEFAULT_END_DATE, -29), end_date: DEFAULT_END_DATE, page_size: '1000',
   }).list
   const M = ['spend', 'impressions', 'clicks', 'reach', 'conversion']
-  const daily = report('AUCTION_ADVERTISER', ['advertiser_id', 'stat_time_day'], M)
+  const daily = redate(report('AUCTION_ADVERTISER', ['advertiser_id', 'stat_time_day'], M)
     .map((r) => ({ date: r.dimensions.stat_time_day.slice(0, 10), spend: n(r.metrics.spend), impressions: n(r.metrics.impressions), clicks: n(r.metrics.clicks), reach: n(r.metrics.reach), conversion: n(r.metrics.conversion) }))
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort((a, b) => a.date.localeCompare(b.date)), shift)
   const campaigns = report('AUCTION_CAMPAIGN', ['campaign_id'], [...M, 'campaign_name', 'objective_type']).map((r) => ({
     name: r.metrics.campaign_name, objective: r.metrics.objective_type, spend: n(r.metrics.spend), impressions: n(r.metrics.impressions), clicks: n(r.metrics.clicks), reach: n(r.metrics.reach), conversion: n(r.metrics.conversion),
   }))
@@ -38,7 +46,7 @@ export function getTikTokDashboard() {
   const spend = r2(sum('spend')), impressions = sum('impressions'), clicks = sum('clicks')
   const withCtr = (rows) => rows.map((r) => ({ ...r, ctr: r2(div(r.clicks, r.impressions) * 100), cpc: r2(div(r.spend, r.clicks)) }))
   return {
-    network: 'tiktok', account: adv.name ?? 'TikTok Ads', currency: adv.currency ?? 'USD', period: { from: '2026-06-01', to: '2026-06-30' },
+    network: 'tiktok', account: adv.name ?? 'TikTok Ads', currency: adv.currency ?? 'USD', period,
     totals: { spend, impressions, clicks, reach: sum('reach'), engagements: null },
     flat: [
       { table: 'tiktok_ads_daily', description: 'TikTok Marketing API report/integrated/get (BASIC, AUCTION_ADVERTISER, stat_time_day): daily account totals. Values are numbers here; the API returns strings.', rows: daily },
@@ -69,9 +77,13 @@ export function getTikTokDashboard() {
 
 // ------------------------------------------------------------------ LinkedIn
 const LI_HEADERS = { Authorization: 'Bearer mock-token', 'Linkedin-Version': '202611', 'X-Restli-Protocol-Version': '2.0.0' }
-const DR = '(start:(year:2026,month:10,day:1),end:(year:2026,month:10,day:31))'
+const restliDay = (iso) => { const [year, month, day] = iso.split('-').map(Number); return `(year:${year},month:${month},day:${day})` }
 
-export function getLinkedInDashboard() {
+export function getLinkedInDashboard({ today = ecuadorToday() } = {}) {
+  const lastDay = addDays('1970-01-01', Math.max(...buildLinkedInDataset().facts.map((f) => f.day)))
+  const shift = daysBetween(lastDay, today)
+  const DR = `(start:${restliDay(addDays(lastDay, -29))},end:${restliDay(lastDay)})`
+  const period = { from: addDays(today, -29), to: today }
   const call = (path, query) => {
     const res = handleLinkedIn({ method: 'GET', path, query, headers: LI_HEADERS })
     if (res.status !== 200) throw new Error(`LinkedIn ${path}: ${res.body.message}`)
@@ -84,7 +96,7 @@ export function getLinkedInDashboard() {
   const idOf = (e) => e.pivotValues[0].split(':').pop()
   const metrics = (e) => ({ spend: n(e.costInLocalCurrency), impressions: n(e.impressions), clicks: n(e.clicks), engagements: n(e.totalEngagements), conversions: n(e.externalWebsiteConversions), leads: n(e.oneClickLeads) })
 
-  const daily = analytics('ACCOUNT', F, 'DAILY').map((e) => ({ date: `${e.dateRange.start.year}-${String(e.dateRange.start.month).padStart(2, '0')}-${String(e.dateRange.start.day).padStart(2, '0')}`, ...metrics(e) })).sort((a, b) => a.date.localeCompare(b.date))
+  const daily = redate(analytics('ACCOUNT', F, 'DAILY').map((e) => ({ date: `${e.dateRange.start.year}-${String(e.dateRange.start.month).padStart(2, '0')}-${String(e.dateRange.start.day).padStart(2, '0')}`, ...metrics(e) })).sort((a, b) => a.date.localeCompare(b.date)), shift)
   const groupName = new Map()
   const groups = call(`/rest/adAccounts/${account.id}/adCampaignGroups`, { q: 'search', search: '(status:(values:List(ACTIVE,PAUSED,DRAFT,ARCHIVED,COMPLETED,CANCELED,PENDING_DELETION,REMOVED)))' }).elements ?? []
   for (const g of groups) groupName.set(String(g.id), g.name)
@@ -100,7 +112,7 @@ export function getLinkedInDashboard() {
   const spend = r2(sum('spend')), impressions = sum('impressions'), clicks = sum('clicks')
   const withRates = (rows) => rows.map((r) => ({ ...r, ctr: r2(div(r.clicks, r.impressions) * 100), cpc: r2(div(r.spend, r.clicks)), cpm: r2(div(r.spend, r.impressions) * 1000) }))
   return {
-    network: 'linkedin', account: account.name, currency: account.currency, period: { from: '2026-10-01', to: '2026-10-31' },
+    network: 'linkedin', account: account.name, currency: account.currency, period,
     totals: { spend, impressions, clicks, reach: null, engagements: sum('engagements') },
     flat: [
       { table: 'linkedin_ads_daily', description: 'LinkedIn adAnalytics q=analytics, pivot ACCOUNT, timeGranularity DAILY: daily account totals.', rows: daily },
@@ -146,7 +158,8 @@ const midnight = (ms, tz) => {
   return Date.parse(`${day}T00:00:00Z`)
 }
 
-export function getXDashboard() {
+export function getXDashboard({ today = ecuadorToday() } = {}) {
+  const shift = daysBetween(LAST_X_DAY, today)
   const mock = createXMock()
   const get = (path, query) => {
     const res = mock.handleX({ method: 'GET', path, query })
@@ -157,8 +170,7 @@ export function getXDashboard() {
   const acc = data('accounts')[0]
   const campaigns = data(`accounts/${acc.id}/campaigns`)
   const lineItems = data(`accounts/${acc.id}/line_items`)
-  const nowMs = Date.UTC(2026, 10, 22)
-  const end = midnight(nowMs, acc.timezone), start = end - 7 * 86400000
+  const end = midnight(Date.parse(`${LAST_X_DAY}T12:00:00Z`) + 86400000, acc.timezone), start = end - 7 * 86400000
   const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z')
   // La API admite 1 a 20 entity_ids por petición: se trocea.
   const stats = (entity, ids, groups, granularity) => {
@@ -185,7 +197,7 @@ export function getXDashboard() {
       days.set(date, e)
     }
   }
-  const daily = [...days.values()].sort((a, b) => a.date.localeCompare(b.date)).map((d) => ({ ...d, spend: r2(d.spend) }))
+  const daily = redate([...days.values()].sort((a, b) => a.date.localeCompare(b.date)), shift).map((d) => ({ ...d, spend: r2(d.spend) }))
   const vStats = stats('LINE_ITEM', lineItems.map((l) => l.id), 'VIDEO', 'TOTAL')
   const vsum = (k) => vStats.reduce((s, x) => s + total(x.id_data?.[0]?.metrics?.[k]), 0)
   const funnel = [['Inicios', 'video_content_starts'], ['25%', 'video_views_25'], ['50%', 'video_views_50'], ['75%', 'video_views_75'], ['100%', 'video_views_100']].map(([stage, k]) => ({ stage, views: vsum(k) }))
@@ -198,7 +210,7 @@ export function getXDashboard() {
   const withEr = (rows) => rows.map((r) => ({ ...r, engagementRate: r2(div(r.engagements, r.impressions) * 100) }))
   const sum = (k) => byCampaign.reduce((s, c) => s + c[k], 0)
   return {
-    network: 'x', account: acc.name, currency: campaigns[0]?.currency ?? 'USD', period: { from: new Date(start).toISOString().slice(0, 10), to: new Date(end).toISOString().slice(0, 10) },
+    network: 'x', account: acc.name, currency: campaigns[0]?.currency ?? 'USD', period: { from: addDays(today, -6), to: today },
     flat: [
       { table: 'x_ads_daily', description: 'X Ads API stats/accounts/:id, entity CAMPAIGN, granularity DAY, last 7 days (sync limit), summed over campaigns.', rows: daily },
       { table: 'x_ads_campaigns', description: 'X Ads API stats entity CAMPAIGN, granularity TOTAL, metric groups ENGAGEMENT and BILLING (spend = billed_charge_local_micro / 1e6). engagementRate is derived by the app.', rows: withEr(byCampaign), derived: ['engagementRate'] },

@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { BarChart3, Bell, Bot, Brain, Download, GraduationCap, Home, Link2, Mail, Plug, RefreshCw, Settings, Sparkles, Users, type LucideIcon } from 'lucide-react'
+import { useUser } from './session'
 import InviteMembersDialog from './InviteMembersDialog'
 import BrandLogo, { type Brand } from './BrandLogo'
 import { cn } from '@/lib/utils'
@@ -33,6 +35,19 @@ const data: Item[] = [
   { label: 'Envíos programados', href: '#/envios', icon: Mail, active: (r) => r.name === 'envios' },
 ]
 
+// Alertas activas; se refresca cada minuto y cuando una pantalla avisa que cambiaron.
+function AlertCount() {
+  const [total, setTotal] = useState(0)
+  useEffect(() => {
+    const load = () => fetch('/api/alerts').then((r) => (r.ok ? r.json() : null)).then((d) => setTotal(d?.open.length ?? 0)).catch(() => {})
+    load()
+    const timer = setInterval(load, 60_000)
+    window.addEventListener('bi:alerts', load)
+    return () => { clearInterval(timer); window.removeEventListener('bi:alerts', load) }
+  }, [])
+  return total ? <span className="bg-destructive ml-auto rounded-full px-1.5 text-[11px] font-semibold text-white tabular-nums" aria-label={`${total} alertas activas`}>{total}</span> : null
+}
+
 function NavLink({ item, route }: { item: Item; route: Route }) {
   const on = item.active(route)
   return (
@@ -46,6 +61,7 @@ function NavLink({ item, route }: { item: Item; route: Route }) {
     >
       {item.brand ? <BrandLogo brand={item.brand} /> : item.icon && <item.icon className="size-4 shrink-0" />}
       <span className="truncate">{item.label}</span>
+      {item.href === '#/alertas' && <AlertCount />}
     </a>
   )
 }
@@ -60,6 +76,7 @@ function Section({ title, items, route }: { title: string; items: Item[]; route:
 }
 
 export default function Sidebar({ route }: { route: Route }) {
+  const user = useUser() // null con el login apagado: no hay usuarios que administrar
   const settings: Item = { label: 'Configuración', href: '#/configuracion', icon: Settings, active: (r) => r.name === 'configuracion' }
   return (
     <aside className="border-border bg-surface sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between gap-4 overflow-y-auto border-r p-4 md:flex">
@@ -74,7 +91,7 @@ export default function Sidebar({ route }: { route: Route }) {
       </div>
       <div className="flex flex-col gap-1">
         <InviteMembersDialog />
-        <NavLink item={{ label: 'Usuarios', href: '#/usuarios', icon: Users, active: (r) => r.name === 'usuarios' }} route={route} />
+        {user && <NavLink item={{ label: 'Usuarios', href: '#/usuarios', icon: Users, active: (r) => r.name === 'usuarios' }} route={route} />}
         <NavLink item={settings} route={route} />
       </div>
     </aside>

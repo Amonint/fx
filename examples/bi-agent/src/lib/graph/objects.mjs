@@ -64,7 +64,8 @@ export function listEdge(db, node, edge, params, baseUrl) {
   if (!spec) throw new GraphError(`(#100) Unknown path components: /${edge}`, { code: 2500, type: 'GraphMethodException' })
   const [table, col] = spec
   const key = node.table === 'ad_accounts' ? node.row.account_id : node.row.id
-  const where = [`${col} = ?`]; const args = [key]
+  // La cuenta raíz representa todas las cuentas de Meta (las sincronizadas tienen su propio account_id).
+  const where = node.table === 'ad_accounts' ? ['1'] : [`${col} = ?`]; const args = node.table === 'ad_accounts' ? [] : [key]
   const eff = parseList(params.effective_status)
   if (eff.length && ['campaigns', 'adsets', 'ads'].includes(table)) { where.push(`effective_status IN (${eff.map(() => '?').join(',')})`); args.push(...eff) }
   const rows = db.prepare(`SELECT * FROM ${table} WHERE ${where.join(' AND ')} ORDER BY id`).all(...args)

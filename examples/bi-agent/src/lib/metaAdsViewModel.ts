@@ -1,5 +1,6 @@
 // Adaptador Graph API -> payload que consumen las vistas de Meta Ads.
 import { graphAll, graphGet, num, action, type GraphRow } from './graphClient'
+import { addDays, ecuadorToday } from './today.mjs'
 
 export type MetaFilters = { campaignName?: string; adsetName?: string; adName?: string }
 export type Combo = { campaignName: string; adsetName: string; adName: string; adId: string }
@@ -11,9 +12,7 @@ const REGION_COUNTRY: Record<string, string> = {
   'Ciudad de México': 'MX', Jalisco: 'MX', Florida: 'US',
 }
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
-const iso = (d: Date) => d.toISOString().slice(0, 10)
-const shift = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d }
-const range = (fromDaysAgo: number, toDaysAgo = 0) => JSON.stringify({ since: iso(shift(-fromDaysAgo)), until: iso(shift(-toDaysAgo)) })
+const range = (fromDaysAgo: number, toDaysAgo = 0) => JSON.stringify({ since: addDays(ecuadorToday(), -fromDaysAgo), until: addDays(ecuadorToday(), -toDaysAgo) })
 
 const LEAD = 'onsite_conversion.lead_grouped'
 const PURCHASE = 'omni_purchase'
@@ -80,7 +79,7 @@ export async function loadMetaDashboard(filters: MetaFilters, adId?: string) {
       frequency: num(r.frequency), cpc: num(r.cpc), videoViews: action(r, 'video_view'), postEngagement: action(r, 'post_engagement'),
       inlineLinkClicks: num(r.inline_link_clicks), conversationsStarted: action(r, STARTED), firstReplies: action(r, FIRST),
       conversationsReplied: action(r, REPLIED),
-      engagement_rate_ranking: r.engagement_rate_ranking ?? '', conversion_rate_ranking: r.conversion_rate_ranking ?? '', quality_ranking: r.quality_ranking ?? '', alert: leads > 0 && cpl > targetCpl * 1.3,
+      engagement_rate_ranking: r.engagement_rate_ranking ?? '', conversion_rate_ranking: r.conversion_rate_ranking ?? '', quality_ranking: r.quality_ranking ?? '', alert: leads > 0 && targetCpl > 0 && cpl > targetCpl * 1.3,
     }
   })
   const leadWeighted = rankingRows.reduce((s, r) => s + r.targetCpl * r.leads, 0)

@@ -3,6 +3,7 @@ import { Check, Copy, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import BrandLogo from './BrandLogo'
+import PowerBiUnifiedPanel from './PowerBiUnifiedPanel'
 import { navigate } from '@/lib/useHashRoute'
 import { cn } from '@/lib/utils'
 
@@ -41,7 +42,7 @@ function FeedCard({ feed, token, onDelete }: { feed: Feed; token: string | null;
       <div className="flex items-start gap-3">
         <BrandLogo brand={(feed.spec.network ?? 'meta') as 'meta'} className="mt-0.5 size-5" />
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{feed.name}</p>
+          <p className="font-medium">{feed.name}{feed.id.startsWith('demo-') && <span className="bg-amber-soft ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium">Demostración</span>}</p>
           <p className="text-muted-foreground text-xs">{detail}</p>
           <p className="text-muted-foreground text-xs">{feed.lastPulledAt ? `Última consulta ${new Date(feed.lastPulledAt).toLocaleString('es-EC')} · ${feed.pulls} consultas` : 'Aún no lo ha consultado Power BI'}{feed.lastRows != null && ` · ${feed.lastRows} filas`}</p>
         </div>
@@ -130,14 +131,16 @@ export default function IntegrationsView() {
         <details className="text-sm">
           <summary className="text-primary cursor-pointer font-medium">Cómo conectarlo en Power BI</summary>
           <ol className="text-muted-foreground mt-2 list-decimal space-y-1 pl-5">
-            <li>Crea un feed abajo, o desde Exportar datos con "Guardar como feed para Power BI".</li>
-            <li>Copia la URL del feed (ya incluye el token).</li>
-            <li>En Power BI Desktop: Obtener datos, Web, pega la URL y acepta.</li>
+            <li>Activa la integración y copia el token.</li>
+            <li>Configura el feed unificado abajo (todas las redes y CRM), guarda y copia su URL. Los feeds por red siguen disponibles en Feeds de datos.</li>
+            <li>En Power BI Desktop: Obtener datos, Web, pega la URL y acepta. Con formato JSON, convierte la lista a tabla.</li>
             <li>Si pide credenciales, elige "Anónimo": el token va en la URL.</li>
             <li>Carga o transforma la tabla. Para actualización programada en Power BI Service, esta app debe ser alcanzable por internet.</li>
           </ol>
         </details>
       </CardContent></Card>
+
+      <PowerBiUnifiedPanel token={status?.enabled ? token : null} />
 
       <Card><CardContent className="space-y-2">
         <div className="flex items-center justify-between">

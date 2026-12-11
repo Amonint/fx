@@ -1,3 +1,5 @@
+import { LogOut } from 'lucide-react'
+import { logout, useUser } from './session'
 import { networkNames, type Route } from '@/lib/useHashRoute'
 
 const titles: Record<string, string> = {
@@ -26,6 +28,7 @@ function titleOf(route: Route) {
 }
 
 export default function Topbar({ route }: { route: Route }) {
+  const user = useUser()
   return (
     <header className="border-border bg-surface/95 sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b px-6 backdrop-blur">
       <nav aria-label="Ruta" className="text-sm">
@@ -34,7 +37,9 @@ export default function Topbar({ route }: { route: Route }) {
         <span className="text-foreground font-medium">{titleOf(route)}</span>
       </nav>
       <div className="flex items-center gap-3">
-        <span aria-hidden className="bg-purple-soft text-chart-2 flex size-8 items-center justify-center rounded-full text-xs font-semibold">BI</span>
+        {user && <span className="text-muted-foreground hidden text-sm sm:inline">{user.name}</span>}
+        <span aria-hidden className="bg-purple-soft text-chart-2 flex size-8 items-center justify-center rounded-full text-xs font-semibold">{user?.name.slice(0, 2).toUpperCase() ?? 'BI'}</span>
+        {user && <button type="button" onClick={logout} aria-label="Cerrar sesión" className="text-muted-foreground hover:bg-subtle hover:text-foreground rounded-lg p-2"><LogOut className="size-4" /></button>}
       </div>
     </header>
   )

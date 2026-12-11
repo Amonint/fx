@@ -1,3 +1,5 @@
+import { ecuadorToday } from './today.mjs'
+
 export const EXPORT_LEVELS = [
   { value: 'campaign', label: 'Por campaña' },
   { value: 'adset', label: 'Por conjunto de anuncios' },
@@ -57,8 +59,9 @@ export function resolveDatePreset(preset, { since, until } = {}, now = new Date(
     if (!isDay(since) || !isDay(until) || since > until) throw new Error('Rango de fechas inválido (usa AAAA-MM-DD, desde <= hasta).')
     return { since, until }
   }
-  const day = (offset) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset)).toISOString().slice(0, 10)
-  const month = (m, d) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + m, d)).toISOString().slice(0, 10)
+  const [y, mo, d0] = ecuadorToday(now).split('-').map(Number)
+  const day = (offset) => new Date(Date.UTC(y, mo - 1, d0 + offset)).toISOString().slice(0, 10)
+  const month = (m, d) => new Date(Date.UTC(y, mo - 1 + m, d)).toISOString().slice(0, 10)
   if (preset === 'yesterday') return { since: day(-1), until: day(-1) }
   if (preset === 'this_month') return { since: month(0, 1), until: day(0) }
   if (preset === 'last_month') return { since: month(-1, 1), until: month(0, 0) }

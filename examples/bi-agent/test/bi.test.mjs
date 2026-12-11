@@ -262,9 +262,8 @@ test('agente configurable: clave enmascarada, contexto y documentos en el prompt
   const engine = cfg.engineOptions()
   assert.equal(engine.provider.name, 'gemini')
   assert.deepEqual(engine.credentials(), { apiKey: 'sk-secreto-1234' })
-  configureAgentLimits({ domains: ['instagram'], rows: 20 })
-  assert.ok(search('campaña gasto leads impresiones').tables.every((t) => t.domain === 'instagram'))
-  assert.throws(() => query('SELECT * FROM meta_ad_insights'), /not documented/)
-  configureAgentLimits()
+  const limits = { domains: ['instagram'], rows: 20 }
+  assert.ok(search('campaña gasto leads impresiones', 10, limits).tables.every((t) => t.domain === 'instagram'))
+  assert.throws(() => query('SELECT * FROM meta_ad_insights', undefined, limits), /not documented/)
   assert.ok(query('SELECT * FROM meta_ad_insights').rows.length > 0)
 })

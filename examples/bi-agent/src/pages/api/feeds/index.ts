@@ -1,6 +1,8 @@
 import { createFeed, listFeeds } from '../../../lib/feeds.mjs'
+import { seedPowerbiDemo } from '../../../lib/demoC.mjs'
 
 export async function GET() {
+  seedPowerbiDemo()
   return Response.json({ feeds: listFeeds() })
 }
 

@@ -10,7 +10,7 @@ import { QUESTIONS } from './reference-questions.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'bi-ref-'))
 process.env.BI_APP_DB = ':memory:'
 process.env.BI_SQLITE_PATH = join(dir, 'bi.sqlite')
-const { seedDatabase, queryDatabase, validateSql, configureAgentLimits, searchBiCatalog, getMetaExportRows } = await import('../src/lib/database.mjs')
+const { seedDatabase, queryDatabase, validateSql, searchBiCatalog, getMetaExportRows } = await import('../src/lib/database.mjs')
 const { resolveDatePreset } = await import('../src/lib/export-catalog.mjs')
 const { crossPautaCrm } = await import('../src/lib/crm.mjs')
 const { createBiTools } = await import('../src/lib/tools.mjs')
@@ -83,13 +83,13 @@ test('ratios: cociente de sumas en catálogo, consultas verificadas y exportaci�
 })
 
 test('permisos por red: el agente solo ve las filas de pauta permitidas', () => {
-  configureAgentLimits({ domains: ['tiktok'] })
-  assert.deepEqual(run('SELECT DISTINCT network FROM pauta_diaria'), [{ network: 'tiktok' }])
-  assert.throws(() => run('SELECT * FROM main.pauta_diaria'), /not documented/)
-  assert.throws(() => run('SELECT * FROM pauta_redes'), /not documented/)
-  configureAgentLimits({ domains: ['instagram'] })
-  assert.throws(() => run('SELECT * FROM pauta_diaria'), /not documented/)
-  configureAgentLimits()
+  const only = (domains) => (sql) => queryDatabase(sql, undefined, { domains }).rows
+  assert.deepEqual(only(['tiktok'])('SELECT DISTINCT network FROM pauta_diaria'), [{ network: 'tiktok' }])
+  assert.throws(() => only(['tiktok'])('SELECT * FROM main.pauta_diaria'), /Schema-qualified/)
+  assert.throws(() => only(['tiktok'])('SELECT * FROM pauta_redes'), /not documented/)
+  assert.throws(() => only(['instagram'])('SELECT * FROM pauta_diaria'), /not documented/)
+  // El límite es de la petición: no queda pegado para la siguiente.
+  assert.ok(run('SELECT DISTINCT network FROM pauta_diaria').length > 1)
 })
 
 test('cruce pauta contra CRM: marca lo que no coincide', () => {

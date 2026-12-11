@@ -27,6 +27,10 @@ export function appStore() {
     CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, user_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages (conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (conversation_id, seq));
   `)
+  // Columnas añadidas después: las bases ya creadas no las reciben con CREATE TABLE IF NOT EXISTS.
+  for (const column of ['demo INTEGER NOT NULL DEFAULT 0', "trigger_kind TEXT NOT NULL DEFAULT 'manual'"]) {
+    try { db.exec(`ALTER TABLE sync_runs ADD COLUMN ${column}`) } catch { /* ya existe */ }
+  }
   return db
 }
 

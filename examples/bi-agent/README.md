@@ -31,11 +31,12 @@ The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select anoth
 | --- | --- |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Default model credentials. The panel (Configurar agente) overrides them. |
 | `BI_SQLITE_PATH` | Existing SQLite database to query. |
+| `BI_AUTH` | `1` turns on login, users, and per-network permissions. Off by default: the app opens directly with full access. |
 | `BI_APP_DB` | App state (feeds, token hash, agent settings, knowledge docs). Defaults to `.data/app.sqlite`. |
 | `TREG_BASE_URL`, `TREG_TOKEN`, `TREG_META_ACT_ID` | Sync Meta Insights vía [Treg](https://treg.to); ver `docs/treg-integration.md`. |
 
 Product vision and Treg integration: `docs/product-vision.md`, `docs/treg-integration.md`.
 
-Power BI Service refreshes need a URL it can reach, so run the app on a public host or behind a tunnel. The app has no login: the feed token is the only access control for `/api/feeds/:id`, and the rest of the interface is open to anyone who can reach the URL.
+Power BI Service refreshes need a URL it can reach, so run the app on a public host or behind a tunnel. By default the app has no login: the feed token is the only access control for `/api/feeds/:id`, and the rest of the interface is open to anyone who can reach the URL.
 
-The example is intentionally single-user and does not include authentication, user management, or write operations on the business data.
+The example has no write operations on the business data.

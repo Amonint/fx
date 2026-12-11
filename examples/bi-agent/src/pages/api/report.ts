@@ -1,12 +1,14 @@
 import { createFxEngine } from 'libfx'
 import { engineOptions, getAgentConfig, withBusinessContext } from '../../lib/agentConfig.mjs'
-import { configureAgentLimits } from '../../lib/database.mjs'
+import { currentAccess } from '../../lib/access.mjs'
 import { createBiTools } from '../../lib/tools.mjs'
-import { logicalToolName } from '../../lib/report.mjs'
+import { logicalToolName, splitPlanAndConclusion } from '../../lib/report.mjs'
+import { contextBlock, memoryTool, saveTurn } from '../../lib/memory.mjs'
 
 const planInstructions = `You are a business intelligence reporting agent.
 Given the user's business question, write ONLY a short one-paragraph plan, in Spanish, under the exact literal marker ---PLAN--- stating the filters/entities you will use, the chart type you intend to produce (one of: table, kpi, bar, line, area, pie, stacked-bar, horizontal-bar, dual-axis-line, scatter, funnel, heatmap, treemap), and the metric formula you will compute.
-Choose the chart by the question: time series -> line or area; ranking or comparison across categories -> bar or horizontal-bar; share of a total with at most 6 categories -> pie; a single number -> kpi; use table only when the user asks for detail. Do not call any tool. Do not write ---RESULT---. Stop immediately after the plan paragraph.`
+Choose the chart by the question: time series -> line or area; ranking or comparison across categories -> bar or horizontal-bar; share of a total with at most 6 categories -> pie; a single number -> kpi; use table only when the user asks for detail. Do not call any data tool. Do not write ---RESULT---. Stop immediately after the plan paragraph.
+Exception: if the user states a fact or preference they want you to remember ("recuerda", "anota", "ten presente"), call remember_fact. If that is all they ask, confirm in one sentence without ---PLAN---.`
 
 const executeInstructions = `You are a business intelligence reporting agent. The user already approved a plan (repeated below); your only job now is to execute it with real tool calls, never with prose that merely looks like a tool call or fabricated data.
 You MUST call search_bi_catalog first using the user's business terms, then you MUST call run_bi_query to actually fetch the data through the real function-calling mechanism — writing ---RESULT--- without having called run_bi_query in this turn is forbidden. The run_bi_query metrics array is OPTIONAL and only applies to named official metrics with a required exact SQL expression (e.g. cpl, total_leads); leave it empty for ordinary aggregates over plain measure columns (e.g. SUM(impressions), SUM(spend), SUM(clicks)) — never refuse or fabricate a result just because a column is not an official metric. Never compute dates yourself: for any date range pass the run_bi_query "period" argument and filter with date BETWEEN :since AND :until ("últimos 7 días" is preset last_7d). For questions across ad networks use pauta_diaria; for enrollments use crm_leads, joined by campaign_name. Only read-only SELECT or WITH queries; prefer aggregated queries over raw unbounded detail.
@@ -16,15 +18,18 @@ Then write the exact literal marker ---INSIGHT--- followed by the full executive
 
 const encoder = new TextEncoder()
 
-function buildAgent(instructions, onReport) {
+// Un usuario restringido solo consulta lo suyo: el agente debe decirlo en vez de presentar totales como globales.
+const scopeNote = (access) => (access ? `\nThis user only has access to: ${access.scopes.map((s) => `${s.network} (${s.account === '*' ? 'all accounts' : s.account})`).join(', ') || 'nothing'}. Query results are already restricted to that; say so in the answer and never present them as company-wide totals.` : '')
+
+function buildAgent(instructions, onReport, extraTools, limits) {
   return createFxEngine({
     ...engineOptions(),
-    instructions: withBusinessContext(instructions),
-    tools: createBiTools(onReport),
+    instructions: withBusinessContext(instructions + scopeNote(limits.access)),
+    tools: [...createBiTools(onReport, limits), ...extraTools],
   })
 }
 
-export async function POST({ request }) {
+export async function POST({ request, locals }) {
   let body
   try {
     body = await request.json()
@@ -41,16 +46,26 @@ export async function POST({ request }) {
   if (decision && !plan) return Response.json({ error: 'Falta el plan aprobado.' }, { status: 400 })
   const config = getAgentConfig()
   if (!config.apiKey) return Response.json({ error: 'Configura la clave del modelo en Configurar agente antes de usar el agente.' }, { status: 503 })
-  configureAgentLimits({ domains: config.domains, rows: config.previewRows })
+  // Límites de ESTA petición; el acceso se captura aquí porque las herramientas pueden correr fuera de su contexto.
+  const limits = { domains: config.domains, rows: config.previewRows, access: currentAccess() }
 
   const stream = new ReadableStream({
     async start(controller) {
       const write = (event) => controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'))
       let reported = false
+      let remembered = false
+      let text = ''
+      const queries = []
+      const userId = locals?.user?.id ?? null
+      const conversationId = typeof body?.conversationId === 'string' && /^[\w-]{1,64}$/.test(body.conversationId) ? body.conversationId : null
       let agent
       try {
         const instructions = decision === 'approve' ? executeInstructions : planInstructions
-        agent = await buildAgent(instructions, (report) => { reported = true; write({ type: 'report', report }) })
+        agent = await buildAgent(instructions, (report) => {
+          reported = true
+          queries.push({ title: report.title, sql: report.sql, period: report.period })
+          write({ type: 'report', report })
+        }, [memoryTool(userId, (memory) => { remembered = true; write({ type: 'memory', content: memory.content }) })], limits)
 
         const userMessage = !decision
           ? prompt
@@ -58,10 +73,10 @@ export async function POST({ request }) {
             ? `Pregunta original: "${prompt}"\nPlan aprobado:\n${plan}\n\nEjecuta el plan ahora.`
             : `Pregunta original: "${prompt}"\nPlan rechazado:\n${plan}\nComentario del usuario${feedback ? `: "${feedback}"` : ' (sin comentarios)'}.\n\nPropón un nuevo ---PLAN--- que atienda el comentario.`
 
-        const turn = agent.prompt(userMessage, { signal: request.signal })
+        const turn = agent.prompt(contextBlock(userId, conversationId) + userMessage, { signal: request.signal })
         try {
           for await (const event of turn) {
-            if (event.type === 'text_delta') write({ type: 'text_delta', delta: event.delta })
+            if (event.type === 'text_delta') { text += event.delta; write({ type: 'text_delta', delta: event.delta }) }
             else if (event.type === 'tool_start') write({ type: 'step_start', id: event.id, name: logicalToolName(event.name) })
             else if (event.type === 'tool_end') write({ type: 'step_end', id: event.id, name: logicalToolName(event.name), isError: Boolean(event.isError) })
           }
@@ -71,7 +86,9 @@ export async function POST({ request }) {
           console.warn('[bi-agent] turn ended after report:', error?.message || error)
         }
 
-        write(reported ? { type: 'done' } : { type: 'awaiting_approval' })
+        const answered = reported || (remembered && !text.includes('---PLAN---'))
+        if (answered) saveTurn(userId, conversationId, { question: prompt, answer: splitPlanAndConclusion(text).conclusion.split('---INSIGHT---')[0].trim(), queries })
+        write(answered ? { type: 'done' } : { type: 'awaiting_approval' })
       } catch (error) {
         console.error('[bi-agent] report failed:', error)
         write({ type: 'error', message: error?.status && error.status < 500 ? error.message : 'El agente no pudo responder. Intenta de nuevo.' })
