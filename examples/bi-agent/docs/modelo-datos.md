@@ -29,7 +29,11 @@ Un conector expone `id`, `status()` y `pull({ since, until, cursor })`, que devu
 | Costo por lead calificado | gasto atribuible / personas `marketingqualifiedlead` o más |
 | Costo por postulante | gasto atribuible / personas con postulación enviada |
 | Costo por matrícula | gasto atribuible / personas matriculadas (cohorte por fecha de ingreso del lead) |
-| Conversión clic a lead, lead a matrícula, tasa de contacto, cobertura | `RATES` |
+| Conversión clic a lead | leads de la red / clics, en filas que reportan leads |
+| Conversión lead a matrícula | personas matriculadas / personas |
+| Tasa de contacto | personas contactadas / personas |
+| Cobertura de gasto | gasto atribuible / gasto total |
+| CTR (%), CPC, CPM, frecuencia | clics / impresiones; gasto / clics; gasto × 1000 / impresiones; impresiones / alcance |
 
 *Atribuible*: la campaña tiene gasto y al menos un lead en el CRM. Los totales de la institución cuentan personas; las cifras por programa cuentan postulaciones (`fact_embudo`) y no suman lo mismo.
 

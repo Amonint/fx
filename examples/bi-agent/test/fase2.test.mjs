@@ -12,12 +12,13 @@ process.env.BI_SQLITE_PATH = join(dir, 'bi.sqlite')
 const { seedDatabase, openDatabase, searchBiCatalog, matchVerifiedQuery } = await import('../src/lib/database.mjs')
 const { assertContract, mockConnectors } = await import('../src/lib/connectors.mjs')
 const { dedupePeople, loadModel, normalizeName, normalizePhone, UNATTRIBUTED } = await import('../src/lib/ingest.mjs')
-const { COSTS, costSql, RATES } = await import('../src/lib/metrics.mjs')
+const { COSTS, costSql, METRICS, PAUTA_CPL, RATES } = await import('../src/lib/metrics.mjs')
 const { VERIFIED, VIEWS } = await import('../src/lib/semantic.mjs')
 const { resolveDatePreset } = await import('../src/lib/export-catalog.mjs')
 const { asksForPersonalData } = await import('../src/lib/report.mjs')
 const { ecuadorToday } = await import('../src/lib/period.mjs')
-const { periodFor, STORIES, CENTERS } = await import('../src/lib/universidad.mjs')
+const { crossPautaCrm } = await import('../src/lib/crm.mjs')
+const { periodFor, STORIES, CENTERS, CAMPAIGN_MAP, PROGRAMS } = await import('../src/lib/universidad.mjs')
 
 seedDatabase(process.env.BI_SQLITE_PATH)
 test.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -54,6 +55,42 @@ test('invariantes del CRM: etapas subconjunto de la anterior, fechas monótonas 
   const rate = one('SELECT AVG(enrolled) AS r FROM crm_leads').r
   assert.ok(rate >= 0.02 && rate <= 0.06, `lead a matrícula: ${rate}`)
   assert.ok(one("SELECT COUNT(*) AS n FROM crm_leads WHERE match_method = 'sin_atribucion' AND campaign_name = '" + UNATTRIBUTED + "'").n > 0)
+})
+
+test('«Sin atribución» es una fila propia: sin pauta, sin red y fuera de los costos', () => {
+  const [row, ...rest] = all('SELECT COUNT(DISTINCT campaign_name) AS n, SUM(leads_crm) AS leads, SUM(spend) AS spend, MAX(atribuible) AS atribuible, COUNT(networks) AS redes FROM pauta_crm WHERE campaign_name = :name', { name: UNATTRIBUTED })
+  assert.equal(rest.length, 0)
+  assert.deepEqual([row.n, row.spend, row.atribuible, row.redes], [1, null, 0, 0])
+  assert.equal(row.leads, one('SELECT COUNT(*) AS n FROM crm_leads WHERE campaign_name = :name', { name: UNATTRIBUTED }).n)
+  const cross = crossPautaCrm(range).filter((r) => r.campaign_name === UNATTRIBUTED)
+  assert.deepEqual(cross.map((r) => r.match), ['solo_crm'])
+})
+
+test('tabla de mapeo: toda campaña de la pauta tiene su fila, y las del mapa llevan nivel y programa', () => {
+  assert.equal(one('SELECT COUNT(*) AS n FROM pauta_diaria p WHERE NOT EXISTS (SELECT 1 FROM dim_campaign d WHERE d.campaign_name_raw = p.campaign_name AND d.network = p.network)').n, 0)
+  const rows = all('SELECT campaign_name_raw AS name, nivel, programa, mapping_source FROM dim_campaign')
+  for (const r of rows) {
+    const map = CAMPAIGN_MAP[r.name]
+    assert.equal(r.mapping_source, map ? 'manual' : 'sin mapeo', r.name)
+    assert.equal(r.nivel, map?.nivel ?? null, r.name)
+    assert.equal(r.programa, PROGRAMS.find((p) => p.id === map?.programa)?.programa ?? 'Marca o genérica', r.name)
+  }
+  assert.ok(rows.some((r) => r.mapping_source === 'manual'))
+})
+
+test('invariantes: programa y geografía de anuncios y CRM compatibles', () => {
+  // Una persona atribuida a una campaña de un nivel postula a ese nivel; si la campaña es de un programa, a ese.
+  assert.equal(one('SELECT COUNT(*) AS n FROM crm_leads l JOIN dim_campaign d ON d.campaign_id = l.campaign_id AND d.network = l.network WHERE d.nivel IS NOT NULL AND l.nivel <> d.nivel').n, 0)
+  assert.equal(one("SELECT COUNT(*) AS n FROM crm_leads l JOIN dim_campaign d ON d.campaign_id = l.campaign_id AND d.network = l.network WHERE d.programa <> 'Marca o genérica' AND l.carrera <> d.programa").n, 0)
+  assert.deepEqual(all('SELECT DISTINCT country FROM meta_geo_breakdown'), [{ country: 'EC' }])
+  assert.equal(one('SELECT COUNT(*) AS n FROM crm_leads l WHERE NOT EXISTS (SELECT 1 FROM dim_centro c WHERE c.centro = l.centro AND c.ciudad = l.ciudad AND c.zona = l.zona)').n, 0)
+})
+
+test('invariantes: hay varios leads por persona, offline, directo, duplicados y las cifras de la red no son las del CRM', () => {
+  const rows = connectors.hubspot.pull().rows.filter((r) => r.objectType === 'contacts')
+  for (const source of ['OFFLINE', 'DIRECT_TRAFFIC']) assert.ok(rows.some((r) => r.properties.hs_analytics_source === source), source)
+  assert.ok(dedupePeople(rows).some((g) => new Set(g.map((c) => c.properties.email)).size > 1), 'duplicado con otro correo')
+  assert.notEqual(one('SELECT SUM(leads) AS n FROM pauta_diaria').n, one('SELECT COUNT(*) AS n FROM crm_leads').n)
 })
 
 test('sin datos personales en la base que se consulta', () => {
@@ -152,8 +189,16 @@ test('cada métrica tiene una definición y da la cifra calculada a mano', () =>
   const expected = { costo_por_lead_crm: 1000 / 50, costo_por_calificado: 1000 / 25, costo_por_postulante: 1000 / 10, costo_por_matricula: 1000 / 5 }
   assert.deepEqual(Object.keys(COSTS), Object.keys(expected))
   for (const [name, v] of Object.entries(expected)) assert.equal(value(costSql(name)), v, name)
-  for (const [name, sql] of Object.entries(RATES)) assert.ok(value(sql) > 0 && value(sql) <= 1, name)
-  assert.equal(value(RATES.conversion_lead_matricula), 12 / 57)
+  const rates = { conversion_clic_lead: 100 / 2000, conversion_lead_matricula: 12 / 57, tasa_contacto: 42 / 57, cobertura_gasto: 1000 / 1999 }
+  assert.deepEqual(Object.keys(RATES), Object.keys(rates))
+  for (const [name, v] of Object.entries(rates)) assert.equal(value(RATES[name]), v, name)
+  mini.exec(`CREATE TABLE dia (spend REAL, impressions INTEGER, clicks INTEGER, leads INTEGER, reach INTEGER);
+    INSERT INTO dia VALUES (60, 2000, 40, 6, 1000), (40, 3000, 10, 4, 1500), (500, 5000, 50, NULL, 2500)`)
+  const daily = { ctr: 100 * 100 / 10000, cpc: 600 / 100, cpm: 600 * 1000 / 10000, cpl: 600 / 10, frequency: 10000 / 5000 }
+  assert.deepEqual(Object.keys(METRICS), Object.keys(daily))
+  for (const [name, v] of Object.entries(daily)) assert.equal(mini.prepare(`SELECT ${METRICS[name]} AS v FROM dia`).get().v, v, name)
+  // El CPL entre redes deja fuera el gasto de las filas que no reportan leads.
+  assert.equal(mini.prepare(`SELECT ${PAUTA_CPL} AS v FROM dia`).get().v, 100 / 10)
   const documented = new Map(searchBiCatalog('costo conversion tasa cobertura', 50).metrics.map((m) => [m.name, m.expression_sql]))
   for (const name of Object.keys(COSTS)) assert.equal(documented.get(name), costSql(name), name)
   mini.close()
