@@ -18,12 +18,14 @@ export default function CampaignsView({ route }: { route: Route }) {
   const user = useUser()
   const can = (network: string) => user?.role !== 'viewer' || user.scopes.some((s) => s.network === network)
   const red = AD_NETWORKS.find((n) => n === route.query.red)
-  // Instagram es orgánico: no tiene campañas ni CPL, solo su pestaña.
-  const section = route.query.red === 'instagram' ? 'organico' : TABS.find(([key]) => key === route.section)?.[0]
+  // Instagram es orgánico: no tiene campañas ni CPL, solo Orgánico y la audiencia de sus seguidores.
+  const instagram = route.query.red === 'instagram'
+  const section = instagram ? (route.section === 'audiencia' ? 'audiencia' : 'organico') : TABS.find(([key]) => key === route.section)?.[0]
   const query = periodQuery(route.query)
   const href = (tab?: string) => {
     const keep = new URLSearchParams(query)
     if (red && tab !== 'organico') keep.set('red', red)
+    if (instagram && tab === 'audiencia') keep.set('red', 'instagram')
     return `#/campanas${tab ? `/${tab}` : ''}?${keep}`
   }
   const label = red ? networkNames[red] : 'Todas las redes'
@@ -38,7 +40,7 @@ export default function CampaignsView({ route }: { route: Route }) {
           <p className="text-muted-foreground mt-1 text-sm">¿Qué anuncios rinden hasta la matrícula? · datos de demostración</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {section !== 'organico' && (
+          {section !== 'organico' && !instagram && (
             <label className="flex items-center gap-2 text-sm">Red
               <select className={cn(inputClass, 'h-8 w-auto')} value={red ?? ''} onChange={(e) => setQuery({ red: e.target.value || undefined })}>
                 <option value="">Todas</option>
@@ -46,14 +48,14 @@ export default function CampaignsView({ route }: { route: Route }) {
               </select>
             </label>
           )}
-          <ShareDialog label={`Campañas · ${section === 'organico' ? 'Instagram' : label}`} />
+          <ShareDialog label={`Campañas · ${section === 'organico' || instagram ? 'Instagram' : label}`} />
           {red === 'meta' ? <ExportDialog /> : <a href="#/datos/exportar" className="border-border hover:bg-muted rounded-md border px-3 py-1.5 text-sm font-medium">Exportar</a>}
         </div>
       </div>
       <SectionNav label="Vistas de Campañas" items={TABS.filter(([tab]) => tab !== 'organico' || can('instagram')).map(([tab, text]) => ({ href: href(tab), label: text, active: section === tab }))} />
       {section === 'organico' ? <InstagramOverviewView key={query} query={query} />
         : section === 'creatividades' ? <CreativityTab key={key} query={query} red={red} />
-        : section === 'audiencia' ? <AudienceTab key={key} query={query} red={red} />
+        : section === 'audiencia' ? <AudienceTab key={`${key}|${instagram}`} query={query} red={instagram ? 'instagram' : red} instagram={can('instagram')} />
         : <DashboardView key={key} query={query} red={red} match={route.query.cruce} />}
     </div>
   )

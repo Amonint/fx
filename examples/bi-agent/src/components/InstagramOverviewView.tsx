@@ -1,7 +1,6 @@
 import { useMemo, type ComponentProps } from 'react'
 import { buildLineOption, buildPieOption } from '../lib/echarts-options.mjs'
 import EChartFrame from './charts/EChartFrame'
-import InstagramAudienceView from './InstagramAudienceView'
 import InstagramContentView from './InstagramContentView'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { count, percent } from '@/lib/format.mjs'
@@ -10,7 +9,7 @@ import { useApi } from '@/lib/useApi'
 type Data = {
   kpis: { totalReach: number; totalViews: number; profileLinksTaps: number; followerCount: number; engagementRate: number }
   interactions: { name: string; value: number }[]; timeseries: { date: string; reach: number }[]
-  mediaRanking: ComponentProps<typeof InstagramContentView>['rows']; audienceDemographics: ComponentProps<typeof InstagramAudienceView>['rows']
+  mediaRanking: ComponentProps<typeof InstagramContentView>['rows']
 }
 
 // Pestaña Orgánico: sin gasto ni CPL, porque nada de esto es pauta.
@@ -36,7 +35,7 @@ export default function InstagramOverviewView({ query }: { query: string }) {
 
   return (
     <section className="space-y-6">
-      <p className="text-muted-foreground text-sm">Instagram orgánico. Seguidores y audiencia son la foto actual; lo demás respeta el periodo.</p>
+      <p className="text-muted-foreground text-sm">Instagram orgánico en el periodo elegido; los seguidores son la cifra de hoy. Su perfil está en la pestaña Audiencia.</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {kpis.map((kpi) => (
           <Card key={kpi.label}>
@@ -58,7 +57,6 @@ export default function InstagramOverviewView({ query }: { query: string }) {
       </Card>
       </div>
       <InstagramContentView rows={data.mediaRanking} />
-      <InstagramAudienceView rows={data.audienceDemographics} />
     </section>
   )
 }

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { buildBarLineOption, buildPyramidOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
+import InstagramAudienceView from './InstagramAudienceView'
 import NetworkDashboard from './NetworkDashboard'
 import { Panel } from './ui/panel'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { money, percent } from '@/lib/format.mjs'
 import { loadMetaDashboard } from '@/lib/metaAdsViewModel'
 import { resolvePeriod } from '@/lib/period.mjs'
+import { useApi } from '@/lib/useApi'
 
 type AgeGenderRow = { age: string; gender: string; spend: number; impressions: number; clicks: number; reach: number; leads: number }
 type GeoRow = { country: string; region: string; spend: number; leads: number; reach: number }
@@ -97,13 +99,27 @@ function MetaTab({ query }: { query: string }) {
   return <MetaAudience rows={data.audienceBreakdown} geoRows={data.geoBreakdown} placementRows={data.placementBreakdown} targetCpl={data.targetCpl} />
 }
 
-export default function AudienceTab({ query, red }: { query: string; red?: string }) {
+// Los seguidores son la foto de hoy: van solos, sin barras del periodo al lado.
+function InstagramTab({ query }: { query: string }) {
+  const { data, error } = useApi<{ audienceDemographics: Parameters<typeof InstagramAudienceView>[0]['rows'] }>(`/api/instagram-dashboard${query}`)
+  if (error) return <p role="alert" className="text-destructive text-sm">No se pudieron cargar los datos: {error}</p>
+  if (!data) return <p className="text-muted-foreground text-sm">Cargando…</p>
+  return (
+    <section className="space-y-4">
+      <p className="text-muted-foreground text-sm">Seguidores de Instagram a día de hoy. Instagram no los entrega por fechas, así que el periodo no los cambia.</p>
+      <InstagramAudienceView rows={data.audienceDemographics} />
+    </section>
+  )
+}
+
+export default function AudienceTab({ query, red, instagram }: { query: string; red?: string; instagram: boolean }) {
+  if (red === 'instagram') return <InstagramTab query={query} />
   if (red === 'meta') return <MetaTab query={query} />
   if (red === 'linkedin') return <NetworkDashboard network="linkedin" tabs={['audiencia']} query={query} />
   const link = (network: string, text: string) => <a className="underline" href={`#/campanas/audiencia${query}&red=${network}`}>{text}</a>
   return (
     <p className="text-muted-foreground text-sm">
-      {red ? 'Esta red no entrega datos de audiencia en la demo.' : 'Cada red describe su audiencia de forma distinta y no se pueden sumar.'} Elige {link('meta', 'Meta Ads')} (edad, género, región y ubicación) o {link('linkedin', 'LinkedIn Ads')} (país y región).
+      {red ? 'Esta red no entrega datos de audiencia en la demo.' : 'Cada red describe su audiencia de forma distinta y no se pueden sumar.'} Elige {link('meta', 'Meta Ads')} (edad, género, región y ubicación) o {link('linkedin', 'LinkedIn Ads')} (país y región){instagram && <> o {link('instagram', 'seguidores de Instagram')}</>}.
     </p>
   )
 }
