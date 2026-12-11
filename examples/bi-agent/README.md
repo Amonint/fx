@@ -20,6 +20,7 @@ The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select anoth
 - Schema discovery through `get_bi_schema`.
 - Read-only `SELECT` and `WITH` queries through `run_bi_query`.
 - Table, KPI, and chart reports rendered with ECharts.
+- The assistant gets a verified query for known questions, refuses requests for personal data, and discards answers that ran no query.
 - SQL validation, a 500-row result limit, a 10-second time limit, no personal columns, and the executed SQL shown in the report.
 - Spend and CRM figures are crossed in the `pauta_crm` view (one row per date and campaign). Queries whose joins could multiply spend are rejected.
 - The period and network filters live in the URL, apply across areas, and reach the assistant as their own request field. In Export, the period applies to Meta tables only, and the screen says so.

@@ -28,6 +28,8 @@ Para publicar **solo los feeds**, sin exponer la aplicación:
 - El SQL del modelo se ejecuta en un proceso aparte, sobre una base en memoria que solo contiene las tablas del catálogo que permiten el usuario y la configuración. A los 10 segundos se mata el proceso.
 - De cada tabla solo se copian las columnas documentadas en `__bi_columns`, y se excluyen las de nombre, correo, teléfono, documento, dirección y nacimiento aunque estén documentadas. El filtro va por el nombre de la columna: **no documentes columnas con texto libre** (notas, observaciones), porque su contenido sí llegaría al modelo.
 - Los datos personales del CRM sintético solo se usan en la ingesta para deduplicar; las tablas consultables no tienen esas columnas. Un pedido de correos, teléfonos, cédulas o nombres se niega antes de llamar al modelo.
+- Una respuesta del modelo con resultados pero sin ninguna consulta ejecutada se descarta: se le pide una vez más y, si insiste, la pantalla muestra un error. No se comprueba cada número del texto; la tabla del reporte es la fuente.
+- Las preguntas conocidas reciben su consulta verificada (`src/lib/semantic.mjs`); la del cambio del CPL la ejecuta el servidor.
 - Al proveedor del modelo van como máximo 50 filas por consulta y 200 caracteres por texto. La pantalla conserva la vista previa configurada. El contexto del negocio, los documentos y las memorias se envían tal como se escribieron.
 - El plan que se aprueba es el que guardó el servidor, vale una vez y para su pregunta. Los planes pendientes se pierden al reiniciar.
 - La clave del modelo se olvida al cambiar de proveedor o de URL base. Se guarda **sin cifrar** en `.data/app.sqlite`.

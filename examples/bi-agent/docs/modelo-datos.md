@@ -55,7 +55,7 @@ Lead barato que no matricula (display de sorteo de becas); CPL que sube por caí
 ## El asistente y sus cifras
 
 - Cada pregunta de la demo recibe la consulta verificada que le corresponde (`matchVerifiedQuery`); la de «por qué cambió el CPL» la ejecuta el servidor, porque el modelo no armaba bien la descomposición.
-- Si el modelo responde sin haber ejecutado ninguna consulta, su respuesta se descarta y se le pide una vez más. Esto no comprueba que cada número del texto salga de las filas: la tabla del reporte es la fuente.
+- Si el modelo responde sin haber ejecutado ninguna consulta, su respuesta se descarta y se le pide una vez más (probado con un modelo falso en `test/seguridad.test.mjs`). Esto no comprueba que cada número del texto salga de las filas: la tabla del reporte es la fuente.
 
 ## Límites
 
