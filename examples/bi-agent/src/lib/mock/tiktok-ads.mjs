@@ -102,9 +102,9 @@ const fmtDay = (ms) => new Date(ms).toISOString().slice(0, 10)
 const fmtTime = (ms, hh = 8) => `${fmtDay(ms)} ${String(hh).padStart(2, '0')}:00:00`
 
 const CAMPAIGN_DEFS = [
-  { name: 'TT_Trafico_Web_Q2', objective: 'TRAFFIC', budget: 150, goal: 'CLICK', billing: 'CPC', disabled: false },
-  { name: 'TT_VideoViews_Marca', objective: 'VIDEO_VIEWS', budget: 80, goal: 'ENGAGED_VIEW', billing: 'CPV', disabled: false },
-  { name: 'TT_Alcance_Pausada', objective: 'REACH', budget: 60, goal: 'REACH', billing: 'CPM', disabled: true },
+  { name: 'MKT MEL 2026-1 ADMISIONES', objective: 'TRAFFIC', budget: 150, goal: 'CLICK', billing: 'CPC', disabled: false },
+  { name: 'MKT MAD 2026-1 MARCA', objective: 'VIDEO_VIEWS', budget: 80, goal: 'ENGAGED_VIEW', billing: 'CPV', disabled: false },
+  { name: 'MKT MEL 2026-1 ALCANCE', objective: 'REACH', budget: 60, goal: 'REACH', billing: 'CPM', disabled: true },
 ]
 
 // Construye el universo de objetos y los hechos diarios por anuncio. Determinista: mismo seed, mismos datos.

@@ -14,6 +14,18 @@ export function appStore() {
     CREATE TABLE IF NOT EXISTS feeds (id TEXT PRIMARY KEY, name TEXT NOT NULL, spec_json TEXT NOT NULL, created_at TEXT NOT NULL, last_pulled_at TEXT, pulls INTEGER NOT NULL DEFAULT 0, last_rows INTEGER);
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS knowledge_docs (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL);
+    -- Sincronización y alertas
+    CREATE TABLE IF NOT EXISTS sync_runs (id INTEGER PRIMARY KEY, source TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL CHECK (status IN ('running','ok','error')), rows INTEGER, error TEXT);
+    CREATE TABLE IF NOT EXISTS goals (id INTEGER PRIMARY KEY, network TEXT, campaign_name TEXT, metric TEXT NOT NULL CHECK (metric IN ('spend','leads','cpl')), target REAL NOT NULL, since TEXT NOT NULL, until TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, dedupe_key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, severity TEXT NOT NULL CHECK (severity IN ('alta','media','info')), network TEXT, campaign_name TEXT, message TEXT NOT NULL, created_at TEXT NOT NULL, resolved_at TEXT);
+    -- Usuarios y permisos
+    CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','viewer')), password_hash TEXT NOT NULL, salt TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS user_scopes (user_id TEXT NOT NULL, network TEXT NOT NULL, account_name TEXT NOT NULL DEFAULT '*', PRIMARY KEY (user_id, network, account_name));
+    CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at TEXT NOT NULL);
+    -- Memoria y conversaciones
+    CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, user_id TEXT, content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, user_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS messages (conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (conversation_id, seq));
   `)
   return db
 }

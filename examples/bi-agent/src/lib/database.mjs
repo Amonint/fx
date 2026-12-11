@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { BREAKDOWN_FIELDS, EXPORT_FIELDS } from './export-catalog.mjs'
+import { METRICS, PAUTA_CPL, metricSql } from './metrics.mjs'
+import { loadPautaCrm } from './mock/pauta-crm.mjs'
 import { buildMetaAdsMock } from './mock/meta-ads.mjs'
 import { loadMetaAds } from './mock/load-meta-ads.mjs'
 import { loadNetworkTables } from './graph/networkDashboards.mjs'
@@ -17,7 +19,20 @@ export function configureAgentLimits({ domains = null, rows = 100 } = {}) {
   allowedDomains = Array.isArray(domains) && domains.length ? domains : null
   previewRows = Math.min(Math.max(Number(rows) || 100, 10), maxRows - 1)
 }
-const domainFilter = (column) => (allowedDomains ? ` AND ${column} IN (${allowedDomains.map(() => '?').join(', ')})` : '')
+const NETWORK_BY_DOMAIN = { meta_ads: 'meta', tiktok: 'tiktok', linkedin: 'linkedin', x: 'x' }
+const AD_NETWORKS = Object.values(NETWORK_BY_DOMAIN)
+// pauta_diaria (dominio 'pauta') es visible si se permite alguna red de pauta; sus filas se recortan en scopePauta.
+const domainFilter = (column) => {
+  if (!allowedDomains) return ''
+  const pauta = allowedDomains.some((d) => NETWORK_BY_DOMAIN[d]) ? `${column} = 'pauta' OR ` : ''
+  return ` AND (${pauta}${column} IN (${allowedDomains.map(() => '?').join(', ')}))`
+}
+
+// Recorta pauta_diaria a las redes permitidas en esta conexión: una vista temporal tapa a la real.
+export function scopePauta(db, networks) {
+  const list = AD_NETWORKS.filter((n) => networks.includes(n)).map((n) => `'${n}'`).join(', ')
+  db.exec(`CREATE TEMP VIEW pauta_diaria AS SELECT * FROM main.pauta_diaria WHERE network IN (${list || 'NULL'})`)
+}
 const mutation = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|truncate)\b/i
 
 // ponytail: deterministic PRNG so the simulated dataset is stable across restarts/tests.
@@ -32,9 +47,9 @@ function mulberry32(seed) {
 }
 
 const metaAccountId = 'act_1234567890'
-const metaCampaigns = ['Leads_Posgrados_Q1', 'Leads_Pregrado_Marca', 'Retargeting_Webinars']
+const metaCampaigns = ['MKT MEL 2026-1 POSGRADOS', 'MKT MAD 2026-1 PREGRADO', 'MKT MEL 2026-1 HOMOLOGACION']
 // ponytail: real campaigns negotiate different CPL goals with the marketing team — a flat 12.5 made every "CPL vs. objetivo" comparison meaningless.
-const targetCplByCampaign = { Leads_Posgrados_Q1: 14, Leads_Pregrado_Marca: 9.5, Retargeting_Webinars: 6 }
+const targetCplByCampaign = { 'MKT MEL 2026-1 POSGRADOS': 14, 'MKT MAD 2026-1 PREGRADO': 9.5, 'MKT MEL 2026-1 HOMOLOGACION': 6 }
 const ages = ['18-24', '25-34', '35-44', '45-54']
 const genders = ['male', 'female', 'unknown']
 // ponytail: rolling window ending today so relative date presets (last_7d/last_30d/...) always have data, instead of a fixed 2026 range.
@@ -58,7 +73,7 @@ function buildMetaAdInsights() {
     const adsetCount = 2 + Math.floor(rand() * 2)
     for (let adsetIndex = 0; adsetIndex < adsetCount; adsetIndex++) {
       const adsetId = `${campaignId}${adsetIndex}`
-      const adsetName = `AdSet_${adsetIndex + 1}_${campaignName.split('_')[0]}`
+      const adsetName = `AdSet_${adsetIndex + 1}_${campaignName.split(' ').at(-1)}`
       const inefficient = adsetIndex === 0
       for (let adIndex = 0; adIndex < 2; adIndex++) {
         adId++
@@ -503,10 +518,17 @@ function createDemoDatabase() {
 
   db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('meta_spend', 'Total Meta Ads spend.', 'SUM(spend)', 'currency')
   db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('meta_cpl', 'Meta cost per lead: spend divided by leads. Always use this exact expression.', 'SUM(spend)/NULLIF(SUM(leads),0)', 'currency')
-  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('meta_ctr', 'Meta average click-through rate.', 'AVG(ctr)', 'number')
+  const metric = db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)')
+  metric.run('meta_ctr', 'Meta click-through rate (%): total clicks over total impressions. Always use this exact expression.', METRICS.ctr, 'percent')
+  metric.run('meta_cpc', 'Meta cost per click. Always use this exact expression.', METRICS.cpc, 'currency')
+  metric.run('meta_cpm', 'Meta cost per 1000 impressions. Always use this exact expression.', METRICS.cpm, 'currency')
+  metric.run('pauta_ctr', 'CTR (%) across ad networks, on pauta_diaria. Always use this exact expression.', METRICS.ctr, 'percent')
+  metric.run('pauta_cpc', 'CPC across ad networks, on pauta_diaria. Always use this exact expression.', METRICS.cpc, 'currency')
+  metric.run('pauta_cpm', 'CPM across ad networks, on pauta_diaria. Always use this exact expression.', METRICS.cpm, 'currency')
+  metric.run('pauta_cpl', 'Cost per lead across ad networks, on pauta_diaria (costo por lead). Excludes spend of networks that do not report leads. Always use this exact expression.', PAUTA_CPL, 'currency')
   db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('ig_engagement_rate', 'Instagram engagement rate (derived): total_interactions divided by reach. Always use this exact expression.', 'SUM(total_interactions)/NULLIF(SUM(reach),0)', 'number')
   for (const [name, desc] of [['tiktok_ctr', 'TikTok CTR (derived)'], ['linkedin_ctr', 'LinkedIn CTR (derived)']]) {
-    db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run(name, `${desc}: clicks divided by impressions. Always use this exact expression.`, 'SUM(clicks)/NULLIF(SUM(impressions),0)', 'number')
+    db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run(name, `${desc} (%): clicks divided by impressions. Always use this exact expression.`, METRICS.ctr, 'percent')
   }
   db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('x_engagement_rate', 'X engagement rate (derived): engagements divided by impressions. Always use this exact expression.', 'SUM(engagements)/NULLIF(SUM(impressions),0)', 'number')
 
@@ -517,8 +539,8 @@ function createDemoDatabase() {
   verifiedQuery.run('cpl by ad on meta', 'SELECT ad_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights GROUP BY ad_name ORDER BY cpl DESC', 'CPL por anuncio (Meta)', 'bar')
   verifiedQuery.run('ads exceeding target cpl by 30 percent', "SELECT ad_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS target_cpl FROM meta_ad_insights GROUP BY ad_name HAVING cpl > AVG(target_cpl) * 1.3 ORDER BY cpl DESC", 'Anuncios que superan la meta de CPL en 30%', 'table')
   verifiedQuery.run('total spend by campaign on meta', 'SELECT campaign_name, SUM(spend) AS spend FROM meta_ad_insights GROUP BY campaign_name ORDER BY spend DESC', 'Inversión total por campaña (Meta)', 'bar')
-  verifiedQuery.run('ctr over time by campaign on meta', 'SELECT date, campaign_name, AVG(ctr) AS ctr FROM meta_ad_insights GROUP BY date, campaign_name ORDER BY date', 'Evolución del CTR por campaña (Meta)', 'line')
-  verifiedQuery.run('average cpm by adset on meta', 'SELECT adset_name, AVG(cpm) AS cpm FROM meta_ad_insights GROUP BY adset_name ORDER BY cpm DESC', 'CPM promedio por conjunto de anuncios (Meta)', 'bar')
+  verifiedQuery.run('ctr over time by campaign on meta', `SELECT date, campaign_name, ${METRICS.ctr} AS ctr FROM meta_ad_insights GROUP BY date, campaign_name ORDER BY date`, 'Evolución del CTR por campaña (Meta)', 'line')
+  verifiedQuery.run('average cpm by adset on meta', `SELECT adset_name, ${METRICS.cpm} AS cpm FROM meta_ad_insights GROUP BY adset_name ORDER BY cpm DESC`, 'CPM promedio por conjunto de anuncios (Meta)', 'bar')
   verifiedQuery.run('best conversion to lead ratio by campaign on meta', 'SELECT campaign_name, SUM(conversions) * 1.0 / NULLIF(SUM(leads),0) AS conversion_ratio FROM meta_ad_insights GROUP BY campaign_name ORDER BY conversion_ratio DESC', 'Mejor ratio conversiones/leads por campaña (Meta)', 'bar')
   verifiedQuery.run('ads with spend and zero leads on meta', "SELECT ad_name, SUM(spend) AS spend, SUM(leads) AS leads FROM meta_ad_insights GROUP BY ad_name HAVING leads = 0 AND spend > 0 ORDER BY spend DESC", 'Anuncios con gasto y cero leads (Meta)', 'table')
   verifiedQuery.run('conversion rate from leads to conversions by campaign on meta', 'SELECT campaign_name, SUM(conversions) * 1.0 / NULLIF(SUM(leads),0) AS conversion_rate FROM meta_ad_insights GROUP BY campaign_name ORDER BY conversion_rate DESC', 'Tasa de conversión leads→conversiones por campaña (Meta)', 'bar')
@@ -528,11 +550,11 @@ function createDemoDatabase() {
 
   // Meta — age/gender audience (5)
   verifiedQuery.run('age range with most leads on meta', "SELECT age, SUM(leads) AS leads FROM meta_audience_breakdown GROUP BY age ORDER BY leads DESC", 'Rango de edad que genera más leads (Meta, leads prorrateados por peso de impresiones del breakdown edad/género)', 'bar')
-  verifiedQuery.run('gender with best ctr on meta', 'SELECT gender, SUM(clicks) * 1.0 / NULLIF(SUM(impressions),0) AS ctr FROM meta_audience_breakdown GROUP BY gender ORDER BY ctr DESC', 'Género con mejor CTR (Meta)', 'bar')
+  verifiedQuery.run('gender with best ctr on meta', `SELECT gender, ${METRICS.ctr} AS ctr FROM meta_audience_breakdown GROUP BY gender ORDER BY ctr DESC`, 'Género con mejor CTR (Meta)', 'bar')
   verifiedQuery.run('impressions by age and gender on meta', 'SELECT age, gender, SUM(impressions) AS impressions FROM meta_audience_breakdown GROUP BY age, gender ORDER BY age', 'Impresiones por edad y género (Meta)', 'stacked-bar')
-  verifiedQuery.run('best ctr age gender combination on meta', 'SELECT age, gender, SUM(clicks) * 1.0 / NULLIF(SUM(impressions),0) AS ctr FROM meta_audience_breakdown GROUP BY age, gender ORDER BY ctr DESC', 'Mejor combinación edad+género por CTR (Meta)', 'table')
+  verifiedQuery.run('best ctr age gender combination on meta', `SELECT age, gender, ${METRICS.ctr} AS ctr FROM meta_audience_breakdown GROUP BY age, gender ORDER BY ctr DESC`, 'Mejor combinación edad+género por CTR (Meta)', 'table')
   verifiedQuery.run('best leads age gender combination on meta', 'SELECT age, gender, SUM(leads) AS leads FROM meta_audience_breakdown GROUP BY age, gender ORDER BY leads DESC', 'Mejor combinación edad+género por leads (Meta)', 'table')
-  verifiedQuery.run('average frequency by campaign on meta', 'SELECT campaign_name, AVG(frequency) AS frequency FROM meta_ad_insights GROUP BY campaign_name ORDER BY frequency DESC', 'Frecuencia promedio por campaña (Meta)', 'bar')
+  verifiedQuery.run('average frequency by campaign on meta', 'SELECT campaign_name, SUM(impressions)*1.0/NULLIF(SUM(reach),0) AS frequency FROM meta_ad_insights GROUP BY campaign_name ORDER BY frequency DESC', 'Frecuencia por campaña (Meta)', 'bar')
 
   // Meta — geography (6)
   verifiedQuery.run('country with most leads on meta', 'SELECT country, SUM(leads) AS leads, SUM(reach) AS reach FROM meta_geo_breakdown GROUP BY country ORDER BY leads DESC', 'País que genera más leads y alcance (Meta)', 'bar')
@@ -559,6 +581,13 @@ function createDemoDatabase() {
   verifiedQuery.run('total profile links taps on instagram', 'SELECT SUM(profile_links_taps) AS profile_links_taps FROM instagram_account_insights', 'Toques en enlaces del perfil en el periodo (Instagram)', 'kpi')
   verifiedQuery.run('reach of video vs image posts on instagram', "SELECT media_type, AVG(reach) AS reach FROM instagram_media_insights WHERE media_type IN ('VIDEO','IMAGE') GROUP BY media_type", 'Alcance promedio: video vs. imagen (Instagram)', 'bar')
 
+  loadPautaCrm(db, today())
+
+  // Pauta entre redes y CRM
+  verifiedQuery.run('inversion leads y cpl por red', `SELECT network, SUM(spend) AS spend, SUM(leads) AS leads, ${PAUTA_CPL} AS cpl FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY network ORDER BY spend DESC`, 'Inversión, leads y CPL por red', 'table')
+  verifiedQuery.run('matriculas por zona', "SELECT zona, COUNT(*) AS leads, SUM(estado = 'matriculado') AS matriculas FROM crm_leads WHERE date BETWEEN :since AND :until GROUP BY zona ORDER BY zona", 'Leads y matrículas por zona', 'bar')
+  verifiedQuery.run('costo por matricula por campaña', "WITH p AS (SELECT campaign_name, SUM(spend) AS spend FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY campaign_name), c AS (SELECT campaign_name, SUM(estado = 'matriculado') AS matriculas FROM crm_leads WHERE date BETWEEN :since AND :until GROUP BY campaign_name) SELECT p.campaign_name, p.spend, c.matriculas, p.spend / NULLIF(c.matriculas,0) AS costo_por_matricula FROM p JOIN c ON c.campaign_name = p.campaign_name ORDER BY costo_por_matricula", 'Costo por matrícula por campaña', 'table')
+
   return db
 }
 
@@ -566,12 +595,13 @@ function createDemoDatabase() {
 // (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
 const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
 const today = () => new Date().toISOString().slice(0, 10)
+const SCHEMA_VERSION = 2 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
 
 function seededIsFresh(path) {
   if (!existsSync(path)) return false
   const db = new DatabaseSync(path, { readOnly: true })
   try {
-    return db.prepare("SELECT value FROM __seed WHERE key = 'date'").get()?.value === today()
+    return db.prepare("SELECT value FROM __seed WHERE key = 'date'").get()?.value === `${SCHEMA_VERSION}:${today()}`
   } catch {
     return false
   } finally {
@@ -584,7 +614,9 @@ export function seedDatabase(path = seededPath) {
   const tmp = `${path}.${process.pid}.tmp`
   try {
     mem.exec('CREATE TABLE __seed (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
-    mem.prepare("INSERT INTO __seed VALUES ('date', ?)").run(today())
+    const seed = mem.prepare('INSERT INTO __seed VALUES (?, ?)')
+    seed.run('date', `${SCHEMA_VERSION}:${today()}`)
+    seed.run('synced_at', new Date().toISOString())
     mkdirSync(dirname(path), { recursive: true })
     rmSync(tmp, { force: true })
     mem.exec(`VACUUM INTO '${tmp.replaceAll("'", "''")}'`)
@@ -680,13 +712,15 @@ function validateCatalogTables(sql) {
   }
 }
 
-export function queryDatabase(sql) {
+export function queryDatabase(sql, params) {
   const normalized = validateSql(sql)
   validateCatalogTables(normalized)
   const db = openDatabase()
   try {
-    const rowCount = db.prepare(`SELECT COUNT(*) AS count FROM (${normalized})`).get().count
-    const rows = db.prepare(`SELECT * FROM (${normalized}) LIMIT ?`).all(Math.min(maxRows, previewRows + 1))
+    if (allowedDomains) scopePauta(db, allowedDomains.map((d) => NETWORK_BY_DOMAIN[d]))
+    const bind = params ? [params] : []
+    const rowCount = db.prepare(`SELECT COUNT(*) AS count FROM (${normalized})`).get(...bind).count
+    const rows = db.prepare(`SELECT * FROM (${normalized}) LIMIT ?`).all(...bind, Math.min(maxRows, previewRows + 1))
     const safeRows = rows.slice(0, previewRows).map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'bigint' ? Number(value) : value])))
     const columns = safeRows.length ? Object.keys(safeRows[0]).map((name) => ({ name, type: typeof safeRows[0][name] })) : []
     return { rows: safeRows, previewRows: safeRows, rowCount: Number(rowCount), truncated: Number(rowCount) > previewRows, columns }
@@ -1054,7 +1088,9 @@ export function getMetaExportRows({ level = 'campaign', fields, breakdown = 'non
     const selectClause = [
       ...selectCols.map((c) => (c.includes(' AS ') || c.includes('.') ? c : `i.${c} AS ${c}`)),
       // Con desglose las métricas salen de la tabla del desglose (alias b); si no, del anuncio (alias i).
-      ...fieldDefs.map((f) => `${f.agg}(${breakdownAlias ? `${breakdownAlias}.` : 'i.'}${f.column}) AS ${f.key}`),
+      ...fieldDefs.map((f) => (f.agg === 'RATIO'
+        ? `${metricSql(f.column, 'i.')} AS ${f.key}` // los desgloses no admiten ratios (BREAKDOWN_FIELDS)
+        : `${f.agg}(${breakdownAlias ? `${breakdownAlias}.` : 'i.'}${f.column}) AS ${f.key}`)),
     ].join(', ')
 
     const rows = db.prepare(`

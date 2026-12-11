@@ -17,6 +17,11 @@ export type Route =
   | { name: 'agente-config'; tab?: string }
   | { name: 'envios'; id?: string }
   | { name: 'configuracion'; tab?: string }
+  | { name: 'sincronizacion' }
+  | { name: 'alertas' }
+  | { name: 'crm' }
+  | { name: 'usuarios' }
+  | { name: 'memorias' }
   | { name: 'proximamente'; label: string }
 
 export function parseHash(hash: string): Route {
@@ -31,6 +36,7 @@ export function parseHash(hash: string): Route {
   if (first === 'agente-config') return { name: 'agente-config', tab: second }
   if (first === 'envios') return { name: 'envios', id: second }
   if (first === 'configuracion') return { name: 'configuracion', tab: second }
+  if (first === 'sincronizacion' || first === 'alertas' || first === 'crm' || first === 'usuarios' || first === 'memorias') return { name: first }
   return { name: 'inicio' }
 }
 

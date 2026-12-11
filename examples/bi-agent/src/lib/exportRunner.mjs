@@ -69,8 +69,8 @@ export function runExport(spec) {
   } else {
     const fields = Array.isArray(spec.fields) ? spec.fields.filter((f) => typeof f === 'string') : []
     if (!fields.length) throw bad('Selecciona al menos un campo.')
-    const { since, until } = resolveDatePreset(spec.datePreset ?? 'last_30d', { since: spec.since, until: spec.until })
-    if (!since || !until) throw bad('Rango de fechas inválido.')
+    let since, until
+    try { ({ since, until } = resolveDatePreset(spec.datePreset ?? 'last_30d', { since: spec.since, until: spec.until })) } catch (error) { throw bad(error.message) }
     try {
       ;({ headers, rows } = getMetaExportRows({ level: spec.level ?? 'campaign', fields, breakdown: spec.breakdown ?? 'none', since, until, campaignName: spec.campaignName, adsetName: spec.adsetName, adName: spec.adName }))
     } catch (error) { throw bad(error.message) }

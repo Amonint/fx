@@ -1,4 +1,4 @@
-import { BarChart3, Bot, Download, Home, Link2, Mail, Plug, Settings, Sparkles, type LucideIcon } from 'lucide-react'
+import { BarChart3, Bell, Bot, Brain, Download, GraduationCap, Home, Link2, Mail, Plug, RefreshCw, Settings, Sparkles, Users, type LucideIcon } from 'lucide-react'
 import InviteMembersDialog from './InviteMembersDialog'
 import BrandLogo, { type Brand } from './BrandLogo'
 import { cn } from '@/lib/utils'
@@ -10,6 +10,8 @@ const analysis: Item[] = [
   { label: 'Inicio', href: '#/inicio', icon: Home, active: (r) => r.name === 'inicio' || r.name === 'informe' },
   { label: 'Agente IA', href: '#/agente', icon: Sparkles, active: (r) => r.name === 'agente' },
   { label: 'Configurar agente', href: '#/agente-config', icon: Bot, active: (r) => r.name === 'agente-config' },
+  { label: 'Memorias', href: '#/memorias', icon: Brain, active: (r) => r.name === 'memorias' },
+  { label: 'Alertas', href: '#/alertas', icon: Bell, active: (r) => r.name === 'alertas' },
 ]
 
 const reports: Item[] = [
@@ -24,6 +26,8 @@ const reports: Item[] = [
 
 const data: Item[] = [
   { label: 'Conexiones', href: '#/conexiones', icon: Link2, active: (r) => r.name === 'conexiones' },
+  { label: 'Sincronización', href: '#/sincronizacion', icon: RefreshCw, active: (r) => r.name === 'sincronizacion' },
+  { label: 'CRM y matrícula', href: '#/crm', icon: GraduationCap, active: (r) => r.name === 'crm' },
   { label: 'Exportar datos', href: '#/exportar', icon: Download, active: (r) => r.name === 'exportar' },
   { label: 'Integraciones', href: '#/integraciones', icon: Plug, active: (r) => r.name === 'integraciones' },
   { label: 'Envíos programados', href: '#/envios', icon: Mail, active: (r) => r.name === 'envios' },
@@ -58,7 +62,7 @@ function Section({ title, items, route }: { title: string; items: Item[]; route:
 export default function Sidebar({ route }: { route: Route }) {
   const settings: Item = { label: 'Configuración', href: '#/configuracion', icon: Settings, active: (r) => r.name === 'configuracion' }
   return (
-    <aside className="border-border bg-surface sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between border-r p-4 md:flex">
+    <aside className="border-border bg-surface sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between gap-4 overflow-y-auto border-r p-4 md:flex">
       <div className="flex flex-col gap-6">
         <a href="#/inicio" className="flex items-center gap-2 px-2.5">
           <span className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-lg"><BarChart3 className="size-4" /></span>
@@ -70,6 +74,7 @@ export default function Sidebar({ route }: { route: Route }) {
       </div>
       <div className="flex flex-col gap-1">
         <InviteMembersDialog />
+        <NavLink item={{ label: 'Usuarios', href: '#/usuarios', icon: Users, active: (r) => r.name === 'usuarios' }} route={route} />
         <NavLink item={settings} route={route} />
       </div>
     </aside>

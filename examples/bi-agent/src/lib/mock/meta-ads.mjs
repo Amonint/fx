@@ -8,9 +8,9 @@ export const IG_USER_ID = '17841400000000000'
 export const PAGE_ID = '104000000000001'
 
 const CAMPAIGNS = [
-  { name: 'Leads_Posgrados_Q1', objective: 'OUTCOME_LEADS', targetCpl: 14, dailyBudget: 9000 },
-  { name: 'Leads_Pregrado_Marca', objective: 'OUTCOME_LEADS', targetCpl: 9.5, dailyBudget: 7000 },
-  { name: 'Retargeting_Webinars', objective: 'OUTCOME_LEADS', targetCpl: 6, dailyBudget: 4000 },
+  { name: 'MKT MEL 2026-1 POSGRADOS', objective: 'OUTCOME_LEADS', targetCpl: 14, dailyBudget: 9000 },
+  { name: 'MKT MAD 2026-1 PREGRADO', objective: 'OUTCOME_LEADS', targetCpl: 9.5, dailyBudget: 7000 },
+  { name: 'MKT MEL 2026-1 HOMOLOGACION', objective: 'OUTCOME_LEADS', targetCpl: 6, dailyBudget: 4000 },
 ]
 
 // Valores de dimensión y su calidad relativa para acciones de conversión.

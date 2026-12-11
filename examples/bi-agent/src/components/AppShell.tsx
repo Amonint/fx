@@ -1,6 +1,11 @@
 import AccountDashboardView from './AccountDashboardView'
 import { accounts } from './AccountsView'
 import AgentView from './AgentView'
+import AlertsView from './AlertsView'
+import CrmView from './CrmView'
+import MemoryView from './MemoryView'
+import SyncView from './SyncView'
+import UsersView from './UsersView'
 import ComingSoon from './ComingSoon'
 import ConnectionDetailView from './ConnectionDetailView'
 import ConnectionsView from './ConnectionsView'
@@ -46,6 +51,11 @@ export default function AppShell() {
           {route.name === 'agente-config' && <AgentSettingsView tab={route.tab} />}
           {route.name === 'envios' && <SchedulesView key={route.id ?? 'list'} isNew={route.id === 'nuevo'} />}
           {route.name === 'configuracion' && <SettingsView tab={route.tab} />}
+          {route.name === 'sincronizacion' && <SyncView />}
+          {route.name === 'alertas' && <AlertsView />}
+          {route.name === 'crm' && <CrmView />}
+          {route.name === 'usuarios' && <UsersView />}
+          {route.name === 'memorias' && <MemoryView />}
           {route.name === 'proximamente' && <ComingSoon label={route.label} />}
         </main>
       </div>

@@ -1,4 +1,5 @@
 import { getMetricDefinitions, queryDatabase, searchBiCatalog } from './database.mjs'
+import { PERIOD_PRESETS, resolveDatePreset } from './export-catalog.mjs'
 import { chooseChart } from './report.mjs'
 
 function compactSql(value) {
@@ -27,7 +28,14 @@ export function createBiTools(onReport) {
     inputSchema: {
       type: 'object',
       properties: {
-        sql: { type: 'string', description: 'One SQLite SELECT or WITH query without a trailing semicolon.' },
+        sql: { type: 'string', description: 'One SQLite SELECT or WITH query without a trailing semicolon. Filter dates only with date BETWEEN :since AND :until.' },
+        period: {
+          type: 'object',
+          description: 'Date range of the question. The server computes the dates and binds :since and :until. Use preset "custom" with since/until only for dates the user stated.',
+          properties: { preset: { type: 'string', enum: PERIOD_PRESETS }, since: { type: 'string' }, until: { type: 'string' } },
+          required: ['preset'],
+          additionalProperties: false,
+        },
         title: { type: 'string', description: 'Short report title.' },
         chart: { type: 'string', enum: ['table', 'kpi', 'bar', 'line', 'area', 'pie', 'stacked-bar', 'horizontal-bar', 'dual-axis-line', 'scatter', 'funnel', 'heatmap', 'treemap'] },
         xKey: { type: 'string' },
@@ -39,7 +47,15 @@ export function createBiTools(onReport) {
     },
     idempotent: true,
     execute(input) {
-      const result = queryDatabase(input.sql)
+      if (/'now'|\bcurrent_(date|timestamp)\b/i.test(input.sql)) throw new Error('Do not compute dates in SQL: pass "period" and filter with :since and :until.')
+      const usesPeriod = /:since\b|:until\b/.test(input.sql)
+      if (usesPeriod !== Boolean(input.period)) throw new Error('Pass "period" together with date BETWEEN :since AND :until, or neither.')
+      let period, params
+      if (input.period) {
+        period = resolveDatePreset(input.period.preset, input.period)
+        params = Object.fromEntries(Object.entries(period).filter(([key]) => new RegExp(`:${key}\\b`).test(input.sql)))
+      }
+      const result = queryDatabase(input.sql, params)
       const selected = chooseChart(result.rows, input.chart, input.xKey, input.yKeys)
       const metricDefinitions = getMetricDefinitions(input.metrics)
       if ((input.metrics?.length || 0) !== metricDefinitions.length) throw new Error('Every requested metric must exist in the BI catalog.')
@@ -55,6 +71,7 @@ export function createBiTools(onReport) {
         xKey: selected.xKey,
         yKeys: selected.yKeys,
         sql: input.sql,
+        period,
         sources,
         metrics: metricDefinitions.map(({ name }) => name),
         metricDefinitions,

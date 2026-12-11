@@ -213,7 +213,7 @@ const ACCOUNT_SPECS = [
 ]
 const OBJECTIVES = ['BRAND_AWARENESS', 'ENGAGEMENT', 'LEAD_GENERATION', 'WEBSITE_CONVERSIONS', 'WEBSITE_VISITS', 'VIDEO_VIEWS']
 const GROUP_NAMES = ['Always-on Demand Gen', 'Q4 Product Launch', 'ABM Enterprise Pilot']
-const CAMPAIGN_NAMES = ['Thought Leadership', 'Whitepaper Lead Gen', 'Retargeting Visitors', 'Webinar Registration', 'Brand Video', 'Case Study Push', 'Decision Makers']
+const CAMPAIGN_NAMES = ['MAESTRIAS', 'EDUCACION CONTINUA', 'RETARGETING', 'WEBINAR', 'VIDEO MARCA', 'CASOS DE EXITO', 'EJECUTIVOS'].map((tema) => `MKT MEL 2026-1 ${tema}`)
 const PAUSE_GROUP_DAY = dn(2026, 10, 15)
 const PAUSE_CAMPAIGN_DAY = dn(2026, 10, 20)
 

@@ -145,7 +145,7 @@ export function buildXWorld(seed = X_DEFAULT_SEED) {
       const fi = bucket.funding_instruments[c % 2]
       const paused = c === 3
       const campaign = {
-        name: `${d.name} C${c + 1}`,
+        name: `MKT MEL 2026-1 ${['BECAS', 'TECNOLOGIAS', 'IDIOMAS', 'CASA ABIERTA'][c]}`,
         budget_optimization: 'LINE_ITEM',
         reasons_not_servable: paused ? ['PAUSED_BY_ADVERTISER'] : [],
         servable: !paused,
@@ -229,7 +229,7 @@ export function buildXWorld(seed = X_DEFAULT_SEED) {
 }
 
 // ---------------------------------------------------------------- metricas deterministas
-function hourMetrics(ptId, placement, h) {
+export function hourMetrics(ptId, placement, h) {
   const r = mulberry32(hashStr(`${ptId}|${placement}|${h}`))
   const w = 0.4 + (hashStr(ptId) % 100) / 100 // peso estable por promoted_tweet
   const impressions = Math.floor(r() * 600 * w)

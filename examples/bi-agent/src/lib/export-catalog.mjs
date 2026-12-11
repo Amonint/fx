@@ -11,10 +11,10 @@ export const EXPORT_FIELDS = [
   { key: 'spend', label: 'Inversión', description: 'Gasto en USD', column: 'spend', agg: 'SUM' },
   { key: 'leads', label: 'Leads', description: 'Formularios/leads generados', column: 'leads', agg: 'SUM' },
   { key: 'conversions', label: 'Conversiones', description: 'Conversiones atribuidas', column: 'conversions', agg: 'SUM' },
-  { key: 'frequency', label: 'Frecuencia', description: 'Veces promedio que cada persona lo vio', column: 'frequency', agg: 'AVG' },
-  { key: 'ctr', label: 'CTR', description: 'Clics / Impresiones', column: 'ctr', agg: 'AVG' },
-  { key: 'cpc', label: 'CPC', description: 'Costo por clic', column: 'cpc', agg: 'AVG' },
-  { key: 'cpm', label: 'CPM', description: 'Costo por mil impresiones', column: 'cpm', agg: 'AVG' },
+  { key: 'frequency', label: 'Frecuencia', description: 'Veces promedio que cada persona lo vio', column: 'frequency', agg: 'RATIO' },
+  { key: 'ctr', label: 'CTR', description: 'Clics / Impresiones', column: 'ctr', agg: 'RATIO' },
+  { key: 'cpc', label: 'CPC', description: 'Costo por clic', column: 'cpc', agg: 'RATIO' },
+  { key: 'cpm', label: 'CPM', description: 'Costo por mil impresiones', column: 'cpm', agg: 'RATIO' },
   { key: 'target_cpl', label: 'CPL objetivo', description: 'Costo por lead que se fijó como meta', column: 'target_cpl', agg: 'AVG' },
   { key: 'conversations_started', label: 'Conversaciones iniciadas', description: 'Chats de Messenger/WhatsApp iniciados', column: 'conversations_started', agg: 'SUM' },
   { key: 'first_replies', label: 'Primeras respuestas', description: 'Veces que el negocio respondió por primera vez', column: 'first_replies', agg: 'SUM' },
@@ -48,15 +48,24 @@ export const DATE_PRESETS = [
   { value: 'custom', label: 'Rango personalizado' },
 ]
 
-export function resolveDatePreset(preset, { since, until } = {}) {
-  if (preset === 'custom') return { since, until }
-  const now = new Date()
-  const toISO = (d) => d.toISOString().slice(0, 10)
-  const untilDate = toISO(now)
-  const daysBack = { today: 0, last_7d: 7, last_30d: 30, last_90d: 90, last_6m: 182 }
-  if (preset === 'maximum') return { since: '1970-01-01', until: untilDate }
-  const days = daysBack[preset] ?? 30
-  const sinceDate = new Date(now)
-  sinceDate.setDate(sinceDate.getDate() - days)
-  return { since: toISO(sinceDate), until: untilDate }
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+const isDay = (s) => ISO_DAY.test(s ?? '') && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s
+
+// Las fechas las calcula el código, nunca el modelo. Los rangos son inclusivos: «últimos 7 días» son 7 días contando hoy.
+export function resolveDatePreset(preset, { since, until } = {}, now = new Date()) {
+  if (preset === 'custom') {
+    if (!isDay(since) || !isDay(until) || since > until) throw new Error('Rango de fechas inválido (usa AAAA-MM-DD, desde <= hasta).')
+    return { since, until }
+  }
+  const day = (offset) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset)).toISOString().slice(0, 10)
+  const month = (m, d) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + m, d)).toISOString().slice(0, 10)
+  if (preset === 'yesterday') return { since: day(-1), until: day(-1) }
+  if (preset === 'this_month') return { since: month(0, 1), until: day(0) }
+  if (preset === 'last_month') return { since: month(-1, 1), until: month(0, 0) }
+  if (preset === 'maximum') return { since: '1970-01-01', until: day(0) }
+  const length = { today: 1, last_7d: 7, last_30d: 30, last_90d: 90, last_6m: 182 }[preset]
+  if (!length) throw new Error(`Periodo desconocido: ${preset}`)
+  return { since: day(1 - length), until: day(0) }
 }
+
+export const PERIOD_PRESETS = ['today', 'yesterday', 'last_7d', 'last_30d', 'last_90d', 'last_6m', 'this_month', 'last_month', 'maximum', 'custom']

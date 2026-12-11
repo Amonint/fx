@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { seedDatabase } from '../src/lib/database.mjs'
 import { graphInsightsUrl, mapMetaInsightRow, normalizeActNumeric, replaceMetaInsightRows } from '../src/lib/sync/metaInsightRows.mjs'
 import { requireTregConfig, tregCall } from '../src/lib/sync/tregClient.mjs'
+import { recordSync } from '../src/lib/syncState.mjs'
 
 const dryRun = process.argv.includes('--dry-run')
 const days = Number(process.env.TREG_SYNC_DAYS || 7)
@@ -49,6 +50,7 @@ async function main() {
   const db = new DatabaseSync(dbPath)
   try {
     const written = replaceMetaInsightRows(db, accountNumeric, rows, { since, until })
+    recordSync({ source: 'meta', rows: written })
     console.log(JSON.stringify({ ok: true, account_id: accountNumeric, since, until, rows: written, path: dbPath }, null, 2))
   } finally {
     db.close()

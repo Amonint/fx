@@ -11,6 +11,11 @@ const titles: Record<string, string> = {
   envios: 'Envíos programados',
   comparativa: 'Comparativa entre redes',
   configuracion: 'Configuración',
+  sincronizacion: 'Sincronización',
+  alertas: 'Alertas',
+  crm: 'CRM y matrícula',
+  usuarios: 'Usuarios',
+  memorias: 'Memorias',
 }
 
 

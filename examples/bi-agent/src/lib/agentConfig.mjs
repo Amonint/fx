@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { appStore, getSetting, setSetting } from './appStore.mjs'
 import { createGeminiFetch, geminiBaseUrl, geminiModel, geminiProvider } from './gemini.mjs'
 
-export const DOMAINS = [['meta_ads', 'Meta Ads'], ['instagram', 'Instagram'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads']]
+export const DOMAINS = [['meta_ads', 'Meta Ads'], ['instagram', 'Instagram'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads'], ['crm', 'CRM']]
 const LIMITS = { context: 8000, doc: 40_000, docs: 20, total: 120_000 }
 const bad = (message) => Object.assign(new Error(message), { status: 400 })
 
