@@ -11,6 +11,7 @@ import { loadMetaAds } from './mock/load-meta-ads.mjs'
 import { insertMetaRows as replaceMetaRows } from './sync/metaInsightRows.mjs'
 import { loadNetworkTables } from './graph/networkDashboards.mjs'
 import { buildInstagramMock, loadInstagram } from './mock/instagram.mjs'
+import { runSandboxed } from './sandbox.mjs'
 
 const EXPORT_FIELD_BY_KEY = Object.fromEntries(EXPORT_FIELDS.map((f) => [f.key, f]))
 const maxRows = 500
@@ -637,7 +638,7 @@ export function searchBiCatalog(query, limit = 10, { domains } = {}) {
     const matches = db.prepare(`SELECT DISTINCT t.name FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE (${tableMatches})${domainFilter('t.domain', allowedDomains)} LIMIT ?`).all(...tableParams, ...(allowedDomains ?? []), limit).map(({ name }) => name)
     if (!matches.length) return { tables: [], relationships: [], metrics: [], verifiedQueries: [] }
     const placeholders = matches.map(() => '?').join(', ')
-    const tables = db.prepare(`SELECT t.name, t.description, t.domain, json_group_array(json_object('name', c.column_name, 'description', c.description, 'type', c.business_type, 'role', c.role, 'synonyms', c.synonyms)) AS columns FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE t.name IN (${placeholders}) GROUP BY t.name ORDER BY t.name`).all(...matches).map((table) => ({ ...table, columns: JSON.parse(table.columns).filter((column) => column.name !== null) }))
+    const tables = db.prepare(`SELECT t.name, t.description, t.domain, json_group_array(json_object('name', c.column_name, 'description', c.description, 'type', c.business_type, 'role', c.role, 'synonyms', c.synonyms)) AS columns FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE t.name IN (${placeholders}) GROUP BY t.name ORDER BY t.name`).all(...matches).map((table) => ({ ...table, columns: JSON.parse(table.columns).filter((column) => column.name !== null && !isPersonal(column.name)) }))
     const relationships = db.prepare(`SELECT from_table, from_column, to_table, to_column, description FROM __bi_relationships WHERE from_table IN (${placeholders}) OR to_table IN (${placeholders})`).all(...matches, ...matches)
     const metricMatches = terms.map(() => `(lower(name || ' ' || description || ' ' || expression_sql) LIKE ?)`).join(' OR ')
     const metrics = db.prepare(`SELECT name, description, expression_sql, format FROM __bi_metrics WHERE ${metricMatches} LIMIT ?`).all(...terms.map((term) => `%${term}%`), limit)
@@ -659,41 +660,45 @@ export function getMetricDefinitions(names = []) {
   }
 }
 
-function documentedTables(allowedDomains) {
-  const db = openDatabase()
-  try {
-    return new Set(db.prepare(`SELECT name FROM __bi_tables WHERE 1 = 1${domainFilter('domain', allowedDomains)}`).all(...(allowedDomains ?? [])).map(({ name }) => name))
-  } finally {
-    db.close()
-  }
+// Columnas que identifican a una persona: no salen del servidor hacia el modelo, ni documentadas.
+const PERSONAL = /(^|_)(nombres?|apellidos?|full_?name|first_?name|last_?name|e?_?mail|correo|tel[eé]fono|phone|celular|m[oó]vil|whatsapp|c[eé]dula|dni|pasaporte|direcci[oó]n|address|nacimiento|birth_?date)(_|$)/i
+const isPersonal = (column) => PERSONAL.test(column)
+
+// Tablas del catálogo que permite la petición y, de cada una, solo las columnas documentadas y no personales.
+function agentTables(db, allowedDomains) {
+  const names = db.prepare(`SELECT name FROM __bi_tables WHERE 1 = 1${domainFilter('domain', allowedDomains)}`).all(...(allowedDomains ?? []))
+  const documented = db.prepare('SELECT column_name AS name FROM __bi_columns WHERE table_name = ?')
+  return Object.fromEntries(names.map(({ name }) => {
+    const allowed = new Set(['id', ...documented.all(name).map((c) => c.name)])
+    const columns = db.prepare('SELECT name, type FROM pragma_table_info(?)').all(name).filter((c) => allowed.has(c.name) && !isPersonal(c.name))
+    return [name.toLowerCase(), columns.map(({ name: column, type }) => ({ name: column, type: /^[\w ()]*$/.test(type) ? type : '' }))]
+  }).filter(([, columns]) => columns.length))
 }
 
-function validateCatalogTables(sql, domains) {
-  const references = [...sql.matchAll(/\b(?:from|join)\s+["`]?([a-zA-Z_][\w]*)["`]?/gi)].map((match) => match[1])
-  const ctes = [...sql.matchAll(/(?:\bwith|,)\s*([a-zA-Z_][\w]*)\s+as\s*\(/gi)].map((match) => match[1])
-  const known = documentedTables(domains)
-  for (const table of references) {
-    if (!known.has(table) && !ctes.includes(table)) throw new Error(`The table "${table}" is not documented in the BI catalog.`)
-  }
-}
-
-export function queryDatabase(sql, params, { domains, rows: previewLimit = 100, access = currentAccess() } = {}) {
+export async function queryDatabase(sql, params, { domains, rows: previewLimit = 100, access = currentAccess(), timeoutMs } = {}) {
   const normalized = validateSql(sql)
   const allowedDomains = agentDomains(domains)
   const previewRows = Math.min(Math.max(Number(previewLimit) || 100, 10), maxRows - 1)
-  validateCatalogTables(normalized, allowedDomains)
   const db = openDatabase(access)
+  let request
   try {
     if (allowedDomains) scopePauta(db, allowedDomains.map((d) => NETWORK_BY_DOMAIN[d]), access)
-    const bind = params ? [params] : []
-    const rowCount = db.prepare(`SELECT COUNT(*) AS count FROM (${normalized})`).get(...bind).count
-    const rows = db.prepare(`SELECT * FROM (${normalized}) LIMIT ?`).all(...bind, Math.min(maxRows, previewRows + 1))
-    const safeRows = rows.slice(0, previewRows).map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'bigint' ? Number(value) : value])))
-    const columns = safeRows.length ? Object.keys(safeRows[0]).map((name) => ({ name, type: typeof safeRows[0][name] })) : []
-    return { rows: safeRows, previewRows: safeRows, rowCount: Number(rowCount), truncated: Number(rowCount) > previewRows, columns }
+    request = {
+      path: db.location(),
+      // Las mismas vistas recortadas de esta conexión, para rehacerlas en el proceso de la consulta.
+      setup: db.prepare("SELECT sql FROM temp.sqlite_master WHERE type = 'view' ORDER BY rowid").all().map((v) => v.sql.replace(/^CREATE VIEW/i, 'CREATE TEMP VIEW')),
+      tables: agentTables(db, allowedDomains),
+      sql: normalized,
+      bind: params ? [params] : [],
+      limit: Math.min(maxRows, previewRows + 1),
+    }
   } finally {
     db.close()
   }
+  const { rows, rowCount } = await runSandboxed(request, timeoutMs)
+  const safeRows = rows.slice(0, previewRows)
+  const columns = safeRows.length ? Object.keys(safeRows[0]).map((name) => ({ name, type: typeof safeRows[0][name] })) : []
+  return { rows: safeRows, previewRows: safeRows, rowCount: Number(rowCount), truncated: Number(rowCount) > previewRows, columns }
 }
 
 function buildMetaWhere(filters = {}) {

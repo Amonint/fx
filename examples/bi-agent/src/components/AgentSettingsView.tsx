@@ -89,7 +89,7 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
           </Field>
           {v.provider === 'openai' && <Field label="URL base" hint="Ej. https://api.openai.com/v1"><input aria-label="URL base" className={input} value={v.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} /></Field>}
           <Field label="Modelo" hint="Debe soportar llamadas a herramientas (tool calling)."><input aria-label="Modelo" className={input} value={v.model} onChange={(e) => set({ model: e.target.value })} /></Field>
-          <Field label="Clave de API" hint={cfg.hasKey ? `Clave guardada ${cfg.keyHint}${cfg.keySource === 'env' ? ' (de la variable de entorno)' : ''}. Escribe una nueva solo para cambiarla.` : 'Aún no hay clave. Se guarda en el servidor y no vuelve al navegador.'}>
+          <Field label="Clave de API" hint={cfg.hasKey ? `Clave guardada ${cfg.keyHint}${cfg.keySource === 'env' ? ' (de la variable de entorno)' : ''}. Escribe una nueva solo para cambiarla. Si cambias de proveedor o de URL base, tendrás que escribirla de nuevo.` : 'Aún no hay clave. Se guarda en el servidor y no vuelve al navegador.'}>
             <input aria-label="Clave de API" className={input} type="password" autoComplete="off" placeholder={cfg.hasKey ? '••••••••' : ''} value={draft.apiKey ?? ''} onChange={(e) => set({ apiKey: e.target.value })} />
           </Field>
           {footer(['provider', 'model', 'baseUrl', 'apiKey'], <Button variant="outline" onClick={test} disabled={busy || Object.keys(draft).length > 0} title={Object.keys(draft).length ? 'Guarda primero los cambios' : undefined}>Probar conexión</Button>)}

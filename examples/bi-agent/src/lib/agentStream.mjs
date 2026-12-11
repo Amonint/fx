@@ -44,7 +44,7 @@ export function applyEvent(state, event) {
     case 'memory':
       return { ...state, remembered: [...state.remembered, event.content] }
     case 'awaiting_approval':
-      return { ...state, awaitingApproval: true }
+      return { ...state, awaitingApproval: true, planId: event.planId }
     case 'error':
       return { ...state, error: event.message }
     case 'done':

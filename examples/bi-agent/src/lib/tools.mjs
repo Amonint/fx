@@ -6,6 +6,15 @@ function compactSql(value) {
   return String(value).toLowerCase().replace(/\s+/g, '')
 }
 
+// La pantalla recibe la vista previa completa; al proveedor del modelo solo va una muestra.
+const MODEL_ROWS = 50
+const MODEL_CELL = 200
+function forModel(report) {
+  const rows = report.rows.slice(0, MODEL_ROWS).map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, MODEL_CELL) : value])))
+  const cut = report.rows.length > rows.length ? [`Only the first ${rows.length} of ${report.rowCount} rows are shown to you. Aggregate the query; never total these rows yourself.`] : []
+  return { ...report, rows, warnings: [...report.warnings, ...cut] }
+}
+
 export function createBiTools(onReport, limits = {}) {
   return [
   {
@@ -46,7 +55,7 @@ export function createBiTools(onReport, limits = {}) {
       additionalProperties: false,
     },
     idempotent: true,
-    execute(input) {
+    async execute(input) {
       if (/'now'|\bcurrent_(date|timestamp)\b/i.test(input.sql)) throw new Error('Do not compute dates in SQL: pass "period" and filter with :since and :until.')
       const usesPeriod = /:since\b|:until\b/.test(input.sql)
       // Si el modelo no pasa periodo, vale el de la barra (limits.period).
@@ -58,7 +67,7 @@ export function createBiTools(onReport, limits = {}) {
         period = resolveDatePreset(asked.preset, asked)
         params = Object.fromEntries(Object.entries(period).filter(([key]) => new RegExp(`:${key}\\b`).test(input.sql)))
       }
-      const result = queryDatabase(input.sql, params, limits)
+      const result = await queryDatabase(input.sql, params, limits)
       const selected = chooseChart(result.rows, input.chart, input.xKey, input.yKeys)
       const metricDefinitions = getMetricDefinitions(input.metrics)
       if ((input.metrics?.length || 0) !== metricDefinitions.length) throw new Error('Every requested metric must exist in the BI catalog.')
@@ -87,7 +96,7 @@ export function createBiTools(onReport, limits = {}) {
       }
       if (result.truncated) report.chart = 'table'
       onReport?.(report)
-      return JSON.stringify({ report })
+      return JSON.stringify({ report: forModel(report) })
     },
   },
   ]

@@ -9,12 +9,12 @@ const m = await import('../src/lib/memory.mjs')
 
 const sum = (rows, key) => rows.reduce((t, r) => t + (r[key] ?? 0), 0)
 
-test('feed unificado: cuadra con la pauta y el CRM sin duplicar', () => {
+test('feed unificado: cuadra con la pauta y el CRM sin duplicar', async () => {
   const { rows, since, until } = runUnified(cleanSpec({ datePreset: 'last_30d' }))
-  const total = (sql) => queryDatabase(sql, { since, until }).rows[0].n
+  const total = async (sql) => (await queryDatabase(sql, { since, until })).rows[0].n
   assert.deepEqual([...new Set(rows.map((r) => r.network).filter(Boolean))].sort(), ['linkedin', 'meta', 'tiktok', 'x'])
-  assert.ok(Math.abs(sum(rows, 'spend') - total('SELECT SUM(spend) AS n FROM pauta_diaria WHERE date BETWEEN :since AND :until')) < 1)
-  assert.equal(sum(rows, 'crm_leads'), total('SELECT COUNT(*) AS n FROM crm_leads WHERE date BETWEEN :since AND :until'))
+  assert.ok(Math.abs(sum(rows, 'spend') - await total('SELECT SUM(spend) AS n FROM pauta_diaria WHERE date BETWEEN :since AND :until')) < 1)
+  assert.equal(sum(rows, 'crm_leads'), await total('SELECT COUNT(*) AS n FROM crm_leads WHERE date BETWEEN :since AND :until'))
   const cross = runUnified(cleanSpec({ dataset: 'cruce', datePreset: 'last_30d' })).rows
   assert.equal(cross.length, crossPautaCrm({ since, until }).length)
   assert.equal(sum(cross, 'enrollments'), sum(rows, 'enrollments'))

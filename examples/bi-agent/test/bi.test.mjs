@@ -10,15 +10,15 @@ test('demo schema exposes BI tables', () => {
   assert.deepEqual(getSchema().map((table) => table.name), ['ad_accounts', 'ad_creatives', 'ads', 'ads_insights', 'adsets', 'campaigns', 'crm_leads', 'custom_audiences', 'instagram_account_insights', 'instagram_audience_demographics', 'instagram_media_insights', 'linkedin_ads_campaigns', 'linkedin_ads_creatives', 'linkedin_ads_daily', 'linkedin_ads_member_country', 'meta_ad_insights', 'meta_adsets', 'meta_audience_breakdown', 'meta_geo_breakdown', 'meta_platform_breakdown', 'pauta_redes', 'tiktok_ads_ads', 'tiktok_ads_campaigns', 'tiktok_ads_daily', 'x_ads_campaigns', 'x_ads_daily', 'x_ads_promoted_tweets'])
 })
 
-test('audience breakdown is seeded and splits gender/age without exceeding ad totals', () => {
-  const totals = queryDatabase('SELECT ad_id, date, SUM(impressions) AS impressions FROM meta_audience_breakdown GROUP BY ad_id, date LIMIT 1').rows[0]
+test('audience breakdown is seeded and splits gender/age without exceeding ad totals', async () => {
+  const totals = (await queryDatabase('SELECT ad_id, date, SUM(impressions) AS impressions FROM meta_audience_breakdown GROUP BY ad_id, date LIMIT 1')).rows[0]
   assert.ok(totals.impressions >= 0)
-  const result = queryDatabase('SELECT gender, SUM(impressions) AS impressions FROM meta_audience_breakdown GROUP BY gender ORDER BY gender')
+  const result = (await queryDatabase('SELECT gender, SUM(impressions) AS impressions FROM meta_audience_breakdown GROUP BY gender ORDER BY gender'))
   assert.deepEqual(result.rows.map((row) => row.gender), ['female', 'male', 'unknown'])
 })
 
-test('read-only query returns rows and columns', () => {
-  const result = queryDatabase('SELECT campaign_name, SUM(spend) AS total FROM meta_ad_insights GROUP BY campaign_name ORDER BY total DESC')
+test('read-only query returns rows and columns', async () => {
+  const result = (await queryDatabase('SELECT campaign_name, SUM(spend) AS total FROM meta_ad_insights GROUP BY campaign_name ORDER BY total DESC'))
   assert.equal(result.columns[1].name, 'total')
   assert.equal(typeof result.rows[0].campaign_name, 'string')
 })
@@ -30,8 +30,8 @@ test('catalog search returns only relevant semantic context', () => {
   assert.equal(context.verifiedQueries[0].chart, 'bar')
 })
 
-test('queries cannot use undocumented tables', () => {
-  assert.throws(() => queryDatabase('SELECT * FROM secret_table'), /not documented in the BI catalog/)
+test('queries cannot use undocumented tables', async () => {
+  await assert.rejects(async () => queryDatabase('SELECT * FROM secret_table'), /not documented in the BI catalog/)
 })
 
 test('SQL validation rejects writes, comments and multiple statements', () => {
@@ -40,36 +40,36 @@ test('SQL validation rejects writes, comments and multiple statements', () => {
   assert.throws(() => validateSql('SELECT 1 /* DELETE FROM meta_ad_insights */'), /comments are not allowed/)
 })
 
-test('mock data matches what the charts ask for: target_cpl and billing_event vary per campaign/goal, not constants', () => {
-  const targetCpls = queryDatabase('SELECT DISTINCT campaign_name, target_cpl FROM meta_ad_insights').rows
+test('mock data matches what the charts ask for: target_cpl and billing_event vary per campaign/goal, not constants', async () => {
+  const targetCpls = (await queryDatabase('SELECT DISTINCT campaign_name, target_cpl FROM meta_ad_insights')).rows
   assert.ok(new Set(targetCpls.map((row) => row.target_cpl)).size > 1, 'target_cpl should differ by campaign, not be a flat constant')
-  const billingEvents = queryDatabase('SELECT DISTINCT billing_event FROM meta_adsets').rows
+  const billingEvents = (await queryDatabase('SELECT DISTINCT billing_event FROM meta_adsets')).rows
   assert.ok(billingEvents.length > 1, 'billing_event should vary with optimization_goal, not be a flat constant')
 })
 
-test('messaging funnel is internally consistent: first_replies never exceeds conversations_started', () => {
-  const rows = queryDatabase('SELECT conversations_started, first_replies FROM meta_ad_insights LIMIT 200').rows
+test('messaging funnel is internally consistent: first_replies never exceeds conversations_started', async () => {
+  const rows = (await queryDatabase('SELECT conversations_started, first_replies FROM meta_ad_insights LIMIT 200')).rows
   assert.ok(rows.length > 0)
   for (const row of rows) assert.ok(row.first_replies <= row.conversations_started)
 })
 
-test('audience breakdown leads never exceed the parent ad/day leads total', () => {
-  const rows = queryDatabase(`
+test('audience breakdown leads never exceed the parent ad/day leads total', async () => {
+  const rows = (await queryDatabase(`
     SELECT ab.ad_id, ab.date, SUM(ab.leads) AS breakdownLeads, MAX(a.leads) AS adLeads
     FROM meta_audience_breakdown ab JOIN meta_ad_insights a ON a.ad_id = ab.ad_id AND a.date = ab.date
     GROUP BY ab.ad_id, ab.date LIMIT 50
-  `).rows
+  `)).rows
   assert.ok(rows.length > 0)
   for (const row of rows) assert.ok(row.breakdownLeads <= row.adLeads + 1)
 })
 
-test('CTR/CPM/CPC/frequency getters return weighted portfolio ratios, not an unweighted average of daily rates', () => {
+test('CTR/CPM/CPC/frequency getters return weighted portfolio ratios, not an unweighted average of daily rates', async () => {
   const { kpis } = getMetaOverview({})
-  const manual = queryDatabase('SELECT SUM(clicks) * 100.0 / SUM(impressions) AS ctr FROM meta_ad_insights').rows[0]
+  const manual = (await queryDatabase('SELECT SUM(clicks) * 100.0 / SUM(impressions) AS ctr FROM meta_ad_insights')).rows[0]
   assert.ok(Math.abs(kpis.ctr - manual.ctr) < 0.01)
   const ranking = getMetaCreativeRanking({})
   const row = ranking[0]
-  const manualRow = queryDatabase(`SELECT SUM(impressions) * 1.0 / SUM(reach) AS frequency FROM meta_ad_insights WHERE ad_id = '${row.adId}'`).rows[0]
+  const manualRow = (await queryDatabase(`SELECT SUM(impressions) * 1.0 / SUM(reach) AS frequency FROM meta_ad_insights WHERE ad_id = '${row.adId}'`)).rows[0]
   assert.ok(Math.abs(row.frequency - manualRow.frequency) < 0.01)
 })
 
@@ -162,17 +162,17 @@ test('tool content extracts direct and wrapped reports', () => {
   assert.deepEqual(reportFromToolContent(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify({ report }) }] })), report)
 })
 
-test('query tool exposes the report before transport serialization', () => {
+test('query tool exposes the report before transport serialization', async () => {
   let captured
   const tool = createBiTools((report) => { captured = report }).find(({ name }) => name === 'run_bi_query')
-  const output = JSON.parse(tool.execute({ sql: 'SELECT 1 AS value', title: 'Value', chart: 'kpi' }))
+  const output = JSON.parse(await tool.execute({ sql: 'SELECT 1 AS value', title: 'Value', chart: 'kpi' }))
   assert.deepEqual(JSON.parse(JSON.stringify(captured)), output.report)
 })
 
-test('official metrics require their catalog expression', () => {
+test('official metrics require their catalog expression', async () => {
   const tool = createBiTools().find(({ name }) => name === 'run_bi_query')
-  assert.throws(() => tool.execute({ sql: 'SELECT SUM(spend) AS cpl FROM meta_ad_insights', title: 'CPL', chart: 'kpi', metrics: ['meta_cpl'] }), /official expression/)
-  const output = JSON.parse(tool.execute({ sql: 'SELECT SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights', title: 'CPL', chart: 'kpi', metrics: ['meta_cpl'] }))
+  await assert.rejects(async () => tool.execute({ sql: 'SELECT SUM(spend) AS cpl FROM meta_ad_insights', title: 'CPL', chart: 'kpi', metrics: ['meta_cpl'] }), /official expression/)
+  const output = JSON.parse(await tool.execute({ sql: 'SELECT SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights', title: 'CPL', chart: 'kpi', metrics: ['meta_cpl'] }))
   assert.deepEqual(output.report.metrics, ['meta_cpl'])
   assert.deepEqual(output.report.sources, ['meta_ad_insights'])
 })
@@ -264,6 +264,6 @@ test('agente configurable: clave enmascarada, contexto y documentos en el prompt
   assert.deepEqual(engine.credentials(), { apiKey: 'sk-secreto-1234' })
   const limits = { domains: ['instagram'], rows: 20 }
   assert.ok(search('campaña gasto leads impresiones', 10, limits).tables.every((t) => t.domain === 'instagram'))
-  assert.throws(() => query('SELECT * FROM meta_ad_insights', undefined, limits), /not documented/)
-  assert.ok(query('SELECT * FROM meta_ad_insights').rows.length > 0)
+  await assert.rejects(async () => query('SELECT * FROM meta_ad_insights', undefined, limits), /not documented/)
+  assert.ok((await query('SELECT * FROM meta_ad_insights')).rows.length > 0)
 })

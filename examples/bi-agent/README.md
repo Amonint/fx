@@ -20,7 +20,7 @@ The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select anoth
 - Schema discovery through `get_bi_schema`.
 - Read-only `SELECT` and `WITH` queries through `run_bi_query`.
 - Table, KPI, and chart reports rendered with ECharts.
-- SQL validation, a 500-row result limit, and the executed SQL shown in the report.
+- SQL validation, a 500-row result limit, a 10-second time limit, no personal columns, and the executed SQL shown in the report.
 - Spend and CRM figures are crossed in the `pauta_crm` view (one row per date and campaign). Queries whose joins could multiply spend are rejected.
 - The period and network filters live in the URL, apply across areas, and reach the assistant as their own request field. In Export, the period applies to Meta tables only, and the screen says so.
 - **Export data**: pick a network (Meta Ads, Instagram, TikTok, LinkedIn, X), its own fields, and download CSV or XLSX, as a flat or long table.
@@ -33,12 +33,12 @@ The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select anoth
 | --- | --- |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Default model credentials. The panel (Configurar agente) overrides them. |
 | `BI_SQLITE_PATH` | Existing SQLite database to query. |
-| `BI_AUTH` | `1` turns on login, users, and per-network permissions. Off by default: the app opens directly with full access. |
+| `BI_AUTH` | `1` turns on login, users, and per-network permissions. Off by default: the app opens directly with full access, and only for requests from this machine. |
 | `BI_APP_DB` | App state (feeds, token hash, agent settings, knowledge docs). Defaults to `.data/app.sqlite`. |
 | `TREG_BASE_URL`, `TREG_TOKEN`, `TREG_META_ACT_ID` | Sync Meta Insights vía [Treg](https://treg.to); ver `docs/treg-integration.md`. |
 
-Product vision and Treg integration: `docs/product-vision.md`, `docs/treg-integration.md`.
+Security and publishing: `docs/seguridad.md`. Product vision and Treg integration: `docs/product-vision.md`, `docs/treg-integration.md`.
 
-Power BI Service refreshes need a URL it can reach, so run the app on a public host or behind a tunnel. By default the app has no login: the feed token is the only access control for `/api/feeds/:id`, and the rest of the interface is open to anyone who can reach the URL.
+Power BI Service refreshes need a URL it can reach. Without `BI_AUTH=1` the server only answers requests from this machine, except the token-protected feeds, so a tunnel exposes just those. See `docs/seguridad.md` before publishing anything.
 
 The example has no write operations on the business data.

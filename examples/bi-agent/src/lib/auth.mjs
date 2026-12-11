@@ -190,6 +190,18 @@ const VIEWER = [
   ['POST', /^\/api\/(meta-dashboard|export|report)$/],
 ]
 
+const LOOPBACK = /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i
+const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'cf-connecting-ip']
+
+// Sin login, solo se atiende a este equipo; de fuera, únicamente los feeds, que exigen su token.
+// El Host y las cabeceras de proxy delatan un túnel local (llega desde 127.0.0.1) y el "DNS rebinding".
+export function refuseRemote({ method, pathname, address, headers }) {
+  if (authEnabled()) return false
+  if (['GET', 'HEAD'].includes(method) && TOKEN_FEED.test(pathname)) return false
+  return !LOOPBACK.test(address ?? '') || !LOCAL_HOST.test(headers.get('host') ?? '') || PROXY_HEADERS.some((name) => headers.has(name))
+}
+
 // Devuelve { status, error } si la petición no pasa, o { user, access } si pasa.
 export function authorize({ method, pathname, token }) {
   if (!authEnabled()) return { user: null, access: null }

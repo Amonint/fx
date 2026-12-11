@@ -132,9 +132,9 @@ export default function AgentView({ query }: { query: Query }) {
   async function decide(message: Extract<Message, { role: 'agent' }>, decision: 'approve' | 'reject', feedback?: string) {
     if (busy) return
     setBusy(true)
-    const plan = message.state.plan
+    const { plan, planId } = message.state
     patchAgent(message.id, (state) => ({ ...initialAgentState(), plan, steps: [], raw: state.raw }))
-    await stream({ prompt: message.question, period: message.period, plan, decision, feedback }, message.id)
+    await stream({ prompt: message.question, period: message.period, planId, decision, feedback }, message.id)
   }
 
   async function retry(message: Extract<Message, { role: 'agent' }>) {

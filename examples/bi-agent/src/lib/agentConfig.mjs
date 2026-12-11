@@ -11,6 +11,8 @@ function stored() {
   return getSetting('agent', {})
 }
 
+const destination = (c) => (c.provider === 'openai' ? c.baseUrl || '' : 'gemini')
+
 export function getAgentConfig() {
   const s = stored()
   const provider = s.provider === 'openai' ? 'openai' : 'gemini'
@@ -65,6 +67,8 @@ export function updateAgentConfig(input) {
     next.previewRows = n
   }
   if ((next.provider ?? 'gemini') === 'openai' && (!next.model || !next.baseUrl)) throw bad('Para un proveedor compatible con OpenAI indica la URL base y el modelo.')
+  // La clave es de un destino: si cambia el proveedor o la URL base, no viaja al nuevo.
+  if (destination(next) !== destination(s) && !input.apiKey?.trim?.()) delete next.apiKey
   setSetting('agent', next)
   return publicAgentConfig()
 }

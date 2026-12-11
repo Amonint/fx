@@ -2,7 +2,7 @@
 // con cifras sacadas de pauta_diaria y crm_leads. Lo que el usuario edite o borre no se vuelve a crear.
 import { createHash, randomBytes } from 'node:crypto'
 import { appStore, getSetting, setSetting } from './appStore.mjs'
-import { queryDatabase } from './database.mjs'
+import { openDatabase } from './database.mjs'
 import { money } from './format.mjs'
 import { resolveDatePreset } from './export-catalog.mjs'
 import { networkTables } from './exportRunner.mjs'
@@ -61,9 +61,16 @@ export function seedMemoryDemo(userId = null, now = new Date()) {
   const networksSql = `SELECT network, SUM(spend) AS spend, SUM(leads) AS leads, ${PAUTA_CPL} AS cpl FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY network ORDER BY spend DESC`
   const zonesSql = "SELECT zona, SUM(estado = 'matriculado') AS matriculas, COUNT(*) AS leads FROM crm_leads WHERE date BETWEEN :since AND :until GROUP BY zona ORDER BY matriculas DESC, zona"
   // Cada consulta pasa por los permisos de quien la pide: un usuario sin Meta no recibe cifras de Meta.
-  const networks = queryDatabase(networksSql, period).rows
-  const zones = queryDatabase(zonesSql, period).rows
-  const targets = queryDatabase('SELECT campaign_name, MAX(target_cpl) AS target FROM meta_ad_insights GROUP BY campaign_name ORDER BY campaign_name').rows
+  const db = openDatabase()
+  let networks, zones, targets
+  try {
+    const all = (sql, params) => db.prepare(sql).all(...(params ? [params] : [])).map((row) => ({ ...row }))
+    networks = all(networksSql, { since: period.since, until: period.until })
+    zones = all(zonesSql, { since: period.since, until: period.until })
+    targets = all('SELECT campaign_name, MAX(target_cpl) AS target FROM meta_ad_insights GROUP BY campaign_name ORDER BY campaign_name')
+  } finally {
+    db.close()
+  }
 
   const facts = [
     ...targets.slice(0, 2).map((t) => `La meta de CPL de ${t.campaign_name} es ${usd(t.target)}.`),
