@@ -1,5 +1,6 @@
 import { createFxEngine } from 'libfx'
-import { createGeminiFetch, geminiCredentials, geminiModel, geminiProvider } from '../../lib/gemini.mjs'
+import { engineOptions, getAgentConfig, withBusinessContext } from '../../lib/agentConfig.mjs'
+import { configureAgentLimits } from '../../lib/database.mjs'
 import { createBiTools } from '../../lib/tools.mjs'
 import { logicalToolName } from '../../lib/report.mjs'
 
@@ -17,11 +18,8 @@ const encoder = new TextEncoder()
 
 function buildAgent(instructions, onReport) {
   return createFxEngine({
-    provider: geminiProvider(),
-    model: geminiModel(),
-    credentials: geminiCredentials,
-    fetch: createGeminiFetch(),
-    instructions,
+    ...engineOptions(),
+    instructions: withBusinessContext(instructions),
     tools: createBiTools(onReport),
   })
 }
@@ -41,7 +39,9 @@ export async function POST({ request }) {
 
   if (!prompt || prompt.length > 2000) return Response.json({ error: 'Escribe una pregunta de 1 a 2.000 caracteres.' }, { status: 400 })
   if (decision && !plan) return Response.json({ error: 'Falta el plan aprobado.' }, { status: 400 })
-  if (!(import.meta.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY)) return Response.json({ error: 'Define GEMINI_API_KEY antes de usar el agente.' }, { status: 503 })
+  const config = getAgentConfig()
+  if (!config.apiKey) return Response.json({ error: 'Configura la clave del modelo en Configurar agente antes de usar el agente.' }, { status: 503 })
+  configureAgentLimits({ domains: config.domains, rows: config.previewRows })
 
   const stream = new ReadableStream({
     async start(controller) {

@@ -1,46 +1,83 @@
-import { useMemo, useState } from 'react'
-import { buildOption } from '../lib/echarts-options.mjs'
-import EChartFrame from './charts/EChartFrame'
+import { useMemo } from 'react'
+import { buildDualAxisLineOption, buildQuadrantScatterOption, buildRankingHeatmapOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
+import { Panel } from './DashboardView'
 import RecordsTable from './RecordsTable'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
 
-type Row = { adName: string; adsetName: string; channel: string; spend: number; impressions: number; clicks: number; leads: number; cpl: number; targetCpl: number; alert: boolean }
+type Row = {
+  adId: string; adName: string; adsetName: string; campaignName: string; spend: number; impressions: number; clicks: number; leads: number
+  cpl: number; targetCpl: number; ctr: number; cpm: number; frequency: number; cpc: number; videoViews: number; postEngagement: number
+  inlineLinkClicks: number; conversationsStarted: number; firstReplies: number; conversationsReplied: number; alert: boolean
+  quality_ranking?: string
+}
 
-const metrics = [
-  { value: 'spend', label: 'Inversión' },
-  { value: 'impressions', label: 'Impresiones' },
-  { value: 'clicks', label: 'Clics' },
-  { value: 'leads', label: 'Leads' },
-  { value: 'cpl', label: 'CPL' },
-] as const
+export default function CreativityView({
+  rows,
+  weekly,
+  selectedAdId,
+  onSelectAd,
+  onGoToAdvanced,
+}: {
+  rows: Row[]
+  weekly: { week: string; frequency: number; ctr: number }[]
+  selectedAdId?: string
+  onSelectAd?: (adId: string) => void
+  onGoToAdvanced?: () => void
+}) {
+  const withLeads = useMemo(() => rows.filter((r) => r.leads > 0), [rows])
 
-export default function CreativityView({ rows }: { rows: Row[] }) {
-  const [metric, setMetric] = useState<string>('spend')
+  const scatterOption = useMemo(() => (withLeads.length ? buildQuadrantScatterOption(withLeads, '') : null), [withLeads])
 
-  const top10 = useMemo(
-    () => [...rows].sort((a, b) => Number(b[metric as keyof Row]) - Number(a[metric as keyof Row])).slice(0, 10),
-    [rows, metric],
-  )
-  const option = useMemo(
-    () => buildOption({ chart: 'horizontal-bar', rows: [...top10].reverse(), xKey: 'adName', yKeys: [metric], title: 'Top 10 anuncios' }),
-    [top10, metric],
-  )
+  const extremesOption = useMemo(() => {
+    if (withLeads.length < 2) return null
+    const sorted = [...withLeads].sort((a, b) => a.cpl - b.cpl)
+    const pick = [...sorted.slice(0, 5), ...sorted.slice(-5)]
+    const unique = [...new Map(pick.map((r) => [r.adId, r])).values()].map((r) => ({ ...r, adName: `${r.adName} · ${r.campaignName.replace(/^Leads_|^Retargeting_/, '')}`, cpl: Number(r.cpl.toFixed(2)) }))
+    return buildTargetBarOption(unique, 'adName', 'cpl', 'targetCpl', '', (v: number) => `$${Number(v).toFixed(2)}`)
+  }, [withLeads])
 
-  const columns = ['adName', 'adsetName', 'channel', 'spend', 'impressions', 'clicks', 'leads', 'cpl', 'targetCpl']
+  const fatigueOption = useMemo(() => {
+    if (weekly.length < 2) return null
+    const data = weekly.map((w) => ({ week: w.week, Frecuencia: Number(w.frequency.toFixed(2)), 'CTR %': Number(w.ctr.toFixed(2)) }))
+    return buildDualAxisLineOption(data, 'week', ['Frecuencia', 'CTR %'], '')
+  }, [weekly])
+
+  const rankingOption = useMemo(() => {
+    const ranked = rows.filter((r) => r.quality_ranking)
+    return ranked.length ? buildRankingHeatmapOption(ranked, '') : null
+  }, [rows])
+
+  const columns = [
+    'adName', 'adsetName', 'campaignName', 'spend', 'impressions', 'clicks', 'leads', 'cpl', 'targetCpl', 'ctr', 'cpm',
+    'frequency', 'cpc', 'videoViews', 'postEngagement', 'inlineLinkClicks', 'conversationsStarted', 'firstReplies', 'conversationsReplied',
+  ]
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-        <label htmlFor="creativity-metric">Ordenar por</label>
-        <Select value={metric} onValueChange={setMetric}>
-          <SelectTrigger id="creativity-metric" size="sm"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {metrics.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
+      <div className="text-muted-foreground text-sm">
+        {selectedAdId ? (
+          <p className="m-0">
+            Anuncio seleccionado: <span className="text-foreground font-mono">{rows.find((row) => row.adId === selectedAdId)?.adName ?? selectedAdId}</span>
+            {onGoToAdvanced && <Button variant="link" size="sm" className="ml-2 h-auto p-0" onClick={onGoToAdvanced}>Ver targeting y atribución →</Button>}
+          </p>
+        ) : (
+          <p className="m-0">Clic en una fila del ranking para ver su detalle en Avanzado.</p>
+        )}
       </div>
-      {top10.length > 0 && <EChartFrame option={option} height={360} />}
-      <RecordsTable columns={columns} rows={rows} title="Ranking completo de anuncios" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="¿Qué anuncios escalar y cuáles pausar?" question="Inversión contra CPL. Verde cumple el objetivo, amarillo hasta +30%, rojo lo supera. Líneas: objetivo y mediana de inversión." option={scatterOption} />
+        <Panel title="¿Quiénes son los 5 mejores y 5 peores?" question="CPL por anuncio contra el objetivo de su campaña." option={extremesOption} />
+        <Panel title="¿Hay desgaste de la creatividad?" question="Frecuencia al alza con CTR a la baja indica fatiga (serie semanal)." option={fatigueOption} />
+        <Panel title="¿Cómo califica Meta a cada anuncio?" question="Calidad, interacción y conversión frente a competidores." option={rankingOption} height={Math.max(320, rows.length * 26 + 90)} />
+      </div>
+      <RecordsTable
+        columns={columns}
+        rows={rows}
+        title="Ranking completo de anuncios"
+        rowKey="adId"
+        selectedKey={selectedAdId}
+        onSelectRow={onSelectAd ? (row) => onSelectAd(String(row.adId)) : undefined}
+      />
     </div>
   )
 }

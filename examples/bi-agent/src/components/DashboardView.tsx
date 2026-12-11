@@ -1,93 +1,117 @@
 import { useMemo } from 'react'
-import { buildLineOption } from '../lib/echarts-options.mjs'
+import { buildFunnelRateOption, buildPacingOption, buildSpendCplOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
 import EChartFrame from './charts/EChartFrame'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
-function formatCurrency(value: number) {
-  return `$${Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+const money = (v: number) => `$${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+const money2 = (v: number) => `$${Number(v || 0).toFixed(2)}`
+
+type Period = { spend: number; leads: number; cpl: number; conversions: number } | null
+type Data = {
+  kpis: { totalSpend: number; totalLeads: number; cpl: number; targetCpl: number; ctr: number; conversions: number }
+  timeseries: { date: string; campaignName: string; spend: number; leads: number }[]
+  creativeRanking: { campaignName: string; spend: number; leads: number; targetCpl: number }[]
+  commercial: { funnel: { stage: string; value: number }[]; campaigns: { spend: number; roas: number }[] }
+  periodComparison: { previous: Period; current: Period }
+} | null
+
+function Delta({ cur, prev, invert = false }: { cur: number; prev?: number; invert?: boolean }) {
+  if (!prev) return null
+  const pct = ((cur - prev) / prev) * 100
+  const good = invert ? pct <= 0 : pct >= 0
+  return <span className={`ml-2 text-xs font-medium ${good ? 'text-emerald-600' : 'text-red-600'}`}>{pct >= 0 ? '▲' : '▼'} {Math.abs(pct).toFixed(1)}% vs. 30 días previos</span>
 }
 
-function pivotTimeseries(rows: { date: string; channel: string; spend: number }[]) {
-  const channels = [...new Set(rows.map((row) => row.channel))]
-  const byDate = new Map<string, Record<string, unknown>>()
-  for (const row of rows) {
-    const entry = byDate.get(row.date) || { date: row.date }
-    entry[row.channel] = row.spend
-    byDate.set(row.date, entry)
-  }
-  return { rows: [...byDate.values()], channels }
+export function Panel({ title, question, option, height = 320 }: { title: string; question: string; option: object | null; height?: number }) {
+  return (
+    <Card>
+      <CardHeader className="pb-0">
+        <CardTitle className="text-base">{title}</CardTitle>
+        <CardDescription>{question}</CardDescription>
+      </CardHeader>
+      <CardContent>{option ? <EChartFrame option={option as never} height={height} /> : <p className="text-muted-foreground text-sm">Sin datos para estos filtros.</p>}</CardContent>
+    </Card>
+  )
 }
 
-export default function DashboardView({ data }: { data: { kpis: any; timeseries: any[]; adTable: any[] } | null }) {
-  const chartOption = useMemo(() => {
-    if (!data?.timeseries.length) return null
-    const { rows, channels } = pivotTimeseries(data.timeseries)
-    return buildLineOption(rows, 'date', channels, 'Inversión por canal en el tiempo')
+export default function DashboardView({ data }: { data: Data }) {
+  const daily = useMemo(() => {
+    if (!data?.timeseries.length) return []
+    const by = new Map<string, { date: string; spend: number; leads: number }>()
+    for (const r of data.timeseries) {
+      const e = by.get(r.date) ?? { date: r.date, spend: 0, leads: 0 }
+      e.spend += r.spend; e.leads += r.leads
+      by.set(r.date, e)
+    }
+    return [...by.values()].sort((a, b) => a.date.localeCompare(b.date))
   }, [data])
 
-  const kpis = data
-    ? [
-        { label: 'Inversión total', value: formatCurrency(data.kpis.totalSpend) },
-        { label: 'Leads acumulados', value: Math.round(data.kpis.totalLeads).toLocaleString() },
-        { label: 'CPL real', hint: `meta ${formatCurrency(data.kpis.targetCpl)}`, value: formatCurrency(data.kpis.cpl) },
-        { label: 'Matrículas / Conversiones', value: Math.round(data.kpis.conversions).toLocaleString() },
-      ]
-    : []
+  const spendCpl = useMemo(() => {
+    if (!daily.length) return null
+    // CPL de ventana móvil de 7 días: el CPL diario es demasiado ruidoso para decidir.
+    const rows = daily.map((d, i) => {
+      const w = daily.slice(Math.max(0, i - 6), i + 1)
+      const sp = w.reduce((s, x) => s + x.spend, 0)
+      const ld = w.reduce((s, x) => s + x.leads, 0)
+      return { date: d.date, spend: Math.round(d.spend), cpl: ld ? Number((sp / ld).toFixed(2)) : 0 }
+    })
+    return buildSpendCplOption(rows, '')
+  }, [daily])
+
+  const pacing = useMemo(() => {
+    if (!daily.length) return null
+    let run = 0
+    return buildPacingOption(daily.map((d) => ({ date: d.date, cumulative: Math.round((run += d.spend)) })), '')
+  }, [daily])
+
+  const byCampaign = useMemo(() => {
+    if (!data?.creativeRanking.length) return null
+    const map = new Map<string, { campaignName: string; spend: number; leads: number; targetCpl: number }>()
+    for (const r of data.creativeRanking) {
+      const e = map.get(r.campaignName) ?? { campaignName: r.campaignName, spend: 0, leads: 0, targetCpl: r.targetCpl }
+      e.spend += r.spend
+      e.leads += r.leads
+      map.set(r.campaignName, e)
+    }
+    const rows = [...map.values()].map((e) => ({ ...e, cpl: e.leads ? Number((e.spend / e.leads).toFixed(2)) : 0 }))
+    return buildTargetBarOption(rows, 'campaignName', 'cpl', 'targetCpl', '', money2)
+  }, [data])
+
+  const funnel = useMemo(() => (data?.commercial.funnel.length ? buildFunnelRateOption(data.commercial.funnel, '') : null), [data])
 
   if (!data) return null
+  const { current: cur, previous: prev } = data.periodComparison
+  const camps = data.commercial.campaigns
+  const spendTotal = camps.reduce((s, c) => s + c.spend, 0)
+  const roas = spendTotal ? camps.reduce((s, c) => s + c.roas * c.spend, 0) / spendTotal : 0
+
+  const kpis = [
+    { label: 'Inversión', value: money(data.kpis.totalSpend), delta: cur && <Delta cur={cur.spend} prev={prev?.spend} invert />, hint: '', bad: false },
+    { label: 'Leads', value: Math.round(data.kpis.totalLeads).toLocaleString(), delta: cur && <Delta cur={cur.leads} prev={prev?.leads} />, hint: '', bad: false },
+    { label: 'CPL', hint: `objetivo ${money2(data.kpis.targetCpl)}`, value: money2(data.kpis.cpl), delta: cur && <Delta cur={cur.cpl} prev={prev?.cpl} invert />, bad: data.kpis.targetCpl > 0 && data.kpis.cpl > data.kpis.targetCpl },
+    { label: 'CTR', value: `${data.kpis.ctr.toFixed(2)}%`, delta: null, hint: '', bad: false },
+    { label: 'ROAS', hint: 'equilibrio 1.0', value: roas.toFixed(2), delta: null, bad: roas < 1 },
+    { label: 'Conversiones', value: Math.round(data.kpis.conversions).toLocaleString(), delta: cur && <Delta cur={cur.conversions} prev={prev?.conversions} />, hint: '', bad: false },
+  ]
 
   return (
     <section className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((kpi) => (
-          <Card key={kpi.label}>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {kpis.map((k) => (
+          <Card key={k.label}>
             <CardHeader className="pb-2">
-              <CardDescription>{kpi.label}{kpi.hint ? ` (${kpi.hint})` : ''}</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{kpi.value}</CardTitle>
+              <CardDescription>{k.label}{k.hint ? ` (${k.hint})` : ''}</CardDescription>
+              <CardTitle className={`text-2xl tabular-nums ${k.bad ? 'text-red-600' : ''}`}>{k.value}{k.delta}</CardTitle>
             </CardHeader>
           </Card>
         ))}
       </div>
-      <Card>
-        <CardContent>
-          {chartOption ? <EChartFrame option={chartOption} height={360} /> : <p className="text-muted-foreground">Sin datos para estos filtros.</p>}
-        </CardContent>
-      </Card>
-      <h3 className="mb-2">Optimización por arte de anuncio</h3>
-      <Card>
-        <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Arte</TableHead>
-                <TableHead>Conjunto</TableHead>
-                <TableHead>Canal</TableHead>
-                <TableHead>Gasto</TableHead>
-                <TableHead>Leads</TableHead>
-                <TableHead>CPL</TableHead>
-                <TableHead>Meta CPL</TableHead>
-                <TableHead>Estado</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.adTable.map((row) => (
-                <TableRow key={`${row.adName}-${row.adsetName}-${row.channel}`} className={row.alert ? 'bg-destructive/5' : ''}>
-                  <TableCell>{row.adName}</TableCell>
-                  <TableCell>{row.adsetName}</TableCell>
-                  <TableCell>{row.channel}</TableCell>
-                  <TableCell>{formatCurrency(row.spend)}</TableCell>
-                  <TableCell>{row.leads}</TableCell>
-                  <TableCell className={row.alert ? 'text-destructive' : ''}>{formatCurrency(row.cpl)}</TableCell>
-                  <TableCell>{formatCurrency(row.targetCpl)}</TableCell>
-                  <TableCell>{row.alert ? <Button size="sm" variant="destructive">Pausar</Button> : 'OK'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <Panel title="¿Gastamos de forma estable y a qué costo?" question="Inversión diaria (barras) y CPL de ventana móvil de 7 días (línea)." option={spendCpl} height={340} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="¿Vamos al ritmo esperado de inversión?" question="Acumulado real contra un gasto parejo todos los días." option={pacing} />
+        <Panel title="¿Qué campañas cumplen el CPL objetivo?" question="Verde cumple, amarillo hasta +30%, rojo lo supera." option={byCampaign} />
+      </div>
+      <Panel title="¿Dónde se pierde la gente?" question="Cada etapa muestra el % que pasa desde la anterior." option={funnel} height={340} />
     </section>
   )
 }

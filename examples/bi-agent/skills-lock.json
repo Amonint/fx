@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "skills": {
+    "analytics-strategy": {
+      "source": "rampstackco/claude-skills",
+      "sourceType": "github",
+      "skillPath": "skills/analytics-strategy/SKILL.md",
+      "computedHash": "047af68afe36c405b291957dafab01a795cb864c840ea750d11a9ab8cd209060"
+    }
+  }
+}

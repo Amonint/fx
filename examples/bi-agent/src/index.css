@@ -39,6 +39,15 @@
   --chart-4: #f2b441;
   --chart-5: #e86e53;
   --radius: 0.625rem;
+  --app-bg: #f6f6f8;
+  --surface: #ffffff;
+  --subtle: #f1f1f4;
+  --brand-soft: #fce7f3;
+  --purple-soft: #efe5f6;
+  --amber-soft: #fdf3dc;
+  --coral-soft: #fce9e4;
+  --danger-soft: #fde8e9;
+  --grid: #e2e8f0;
 }
 
 body {
@@ -51,6 +60,15 @@ h1, h2, h3 {
 
 @theme inline {
   --font-sans: var(--sans);
+  --color-app-bg: var(--app-bg);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-brand-soft: var(--brand-soft);
+  --color-purple-soft: var(--purple-soft);
+  --color-amber-soft: var(--amber-soft);
+  --color-coral-soft: var(--coral-soft);
+  --color-danger-soft: var(--danger-soft);
+  --color-grid: var(--grid);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -90,4 +108,20 @@ h1, h2, h3 {
   html {
     @apply font-sans;
   }
+}
+
+@keyframes agent-shimmer { to { background-position: -200% 0; } }
+@keyframes agent-fade-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes agent-orb { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.06) rotate(12deg); } }
+.agent-shimmer {
+  background-image: linear-gradient(90deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: agent-shimmer 1.4s linear infinite;
+}
+.agent-fade-up { animation: agent-fade-up 320ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-shimmer, .agent-fade-up { animation: none; }
 }

@@ -21,5 +21,21 @@ The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select anoth
 - Read-only `SELECT` and `WITH` queries through `run_bi_query`.
 - Table, KPI, bar, and line reports rendered with SVG.
 - SQL validation, a 500-row result limit, and the executed SQL shown in the report.
+- **Export data**: pick a network (Meta Ads, Instagram, TikTok, LinkedIn, X), its own fields, and download CSV or XLSX, as a flat or long table.
+- **Power BI integration**: save an export as a *feed* and Power BI pulls it by URL (`Get data > Web`), so nobody downloads files by hand. Feeds use relative date ranges and a rotatable token.
+- **Configurable agent**: from the panel, choose the model provider (Gemini or any OpenAI-compatible endpoint), write the business context, upload knowledge documents, and limit which networks the agent can query.
 
-The example is intentionally single-user and does not include authentication, saved dashboards, exports, or write operations.
+## Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Default model credentials. The panel (Configurar agente) overrides them. |
+| `BI_SQLITE_PATH` | Existing SQLite database to query. |
+| `BI_APP_DB` | App state (feeds, token hash, agent settings, knowledge docs). Defaults to `.data/app.sqlite`. |
+| `TREG_BASE_URL`, `TREG_TOKEN`, `TREG_META_ACT_ID` | Sync Meta Insights vía [Treg](https://treg.to); ver `docs/treg-integration.md`. |
+
+Product vision and Treg integration: `docs/product-vision.md`, `docs/treg-integration.md`.
+
+Power BI Service refreshes need a URL it can reach, so run the app on a public host or behind a tunnel. The app has no login: the feed token is the only access control for `/api/feeds/:id`, and the rest of the interface is open to anyone who can reach the URL.
+
+The example is intentionally single-user and does not include authentication, user management, or write operations on the business data.

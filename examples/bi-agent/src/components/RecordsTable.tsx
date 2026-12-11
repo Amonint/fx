@@ -32,10 +32,16 @@ export default function RecordsTable({
   columns,
   rows,
   title,
+  rowKey,
+  selectedKey,
+  onSelectRow,
 }: {
   columns: string[]
   rows: Record<string, unknown>[]
   title?: string
+  rowKey?: string
+  selectedKey?: unknown
+  onSelectRow?: (row: Record<string, unknown>) => void
 }) {
   const categoricalColumns = useMemo(() => {
     if (!rows.length) return new Set<string>()
@@ -63,7 +69,11 @@ export default function RecordsTable({
           </TableHeader>
           <TableBody>
             {rows.map((row, rowIdx) => (
-              <TableRow key={rowIdx} className="hover:bg-muted/50">
+              <TableRow
+                key={rowIdx}
+                className={`hover:bg-muted/50 ${onSelectRow ? 'cursor-pointer' : ''} ${rowKey && row[rowKey] === selectedKey ? 'bg-accent' : ''}`}
+                onClick={() => onSelectRow?.(row)}
+              >
                 {columns.map((col) => (
                   <TableCell key={`${rowIdx}-${col}`}>
                     {categoricalColumns.has(col) ? (

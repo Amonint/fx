@@ -1,23 +1,24 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { BREAKDOWN_FIELDS, EXPORT_FIELDS } from './export-catalog.mjs'
+import { buildMetaAdsMock } from './mock/meta-ads.mjs'
+import { loadMetaAds } from './mock/load-meta-ads.mjs'
+import { loadNetworkTables } from './graph/networkDashboards.mjs'
+import { buildInstagramMock, loadInstagram } from './mock/instagram.mjs'
 
+const EXPORT_FIELD_BY_KEY = Object.fromEntries(EXPORT_FIELDS.map((f) => [f.key, f]))
 const maxRows = 500
-const previewRows = 100
+let previewRows = 100
+let allowedDomains = null
+
+// Límites del agente (dominios que puede consultar y filas de vista previa), fijados desde el panel de configuración.
+export function configureAgentLimits({ domains = null, rows = 100 } = {}) {
+  allowedDomains = Array.isArray(domains) && domains.length ? domains : null
+  previewRows = Math.min(Math.max(Number(rows) || 100, 10), maxRows - 1)
+}
+const domainFilter = (column) => (allowedDomains ? ` AND ${column} IN (${allowedDomains.map(() => '?').join(', ')})` : '')
 const mutation = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|truncate)\b/i
-
-const zones = { Quito: 'Sierra', Riobamba: 'Sierra', Cayambe: 'Sierra', Guayaquil: 'Costa' }
-const cities = Object.keys(zones)
-const programs = ['Derecho', 'Marketing Digital', 'Administración', 'Enfermería', 'Ingeniería de Software', 'Psicología']
-const channels = [
-  { name: 'Meta Ads', code: 'META' },
-  { name: 'TikTok Ads', code: omitTikTok() },
-  { name: 'LinkedIn Ads', code: 'LKDN' },
-  { name: 'Google Ads', code: 'GADS' },
-]
-function omitTikTok() { return 'TKTK' }
-
-const cityCode = { Quito: 'UIO', Guayaquil: 'GYE', Riobamba: 'RBA', Cayambe: 'CAY' }
-const programCode = { Derecho: 'DER', 'Marketing Digital': 'MKD', Administración: 'ADM', Enfermería: 'ENF', 'Ingeniería de Software': 'ISW', Psicología: 'PSI' }
 
 // ponytail: deterministic PRNG so the simulated dataset is stable across restarts/tests.
 function mulberry32(seed) {
@@ -30,100 +31,220 @@ function mulberry32(seed) {
   }
 }
 
-const genders = ['male', 'female']
-const ageRanges = ['18-24', '25-34', '35-44', '45-54']
-const daySpanJanToAug2026 = Math.round((new Date(2026, 7, 31) - new Date(2026, 0, 1)) / 86400000) + 1
+const metaAccountId = 'act_1234567890'
+const metaCampaigns = ['Leads_Posgrados_Q1', 'Leads_Pregrado_Marca', 'Retargeting_Webinars']
+// ponytail: real campaigns negotiate different CPL goals with the marketing team — a flat 12.5 made every "CPL vs. objetivo" comparison meaningless.
+const targetCplByCampaign = { Leads_Posgrados_Q1: 14, Leads_Pregrado_Marca: 9.5, Retargeting_Webinars: 6 }
+const ages = ['18-24', '25-34', '35-44', '45-54']
+const genders = ['male', 'female', 'unknown']
+// ponytail: rolling window ending today so relative date presets (last_7d/last_30d/...) always have data, instead of a fixed 2026 range.
+const daySpan = 243
+const seedStart = new Date()
+seedStart.setDate(seedStart.getDate() - (daySpan - 1))
+function seedDate(day) {
+  const d = new Date(seedStart)
+  d.setDate(d.getDate() + day)
+  return d
+}
 
-function buildSeed() {
+// ponytail: real Meta Ads Insights shape (spend/impressions/reach/clicks/frequency/cpc/cpm/ctr/actions),
+// leads/conversions flattened from `actions` at seed-time the same way any ETL would when landing the API response.
+function buildMetaAdInsights() {
   const rand = mulberry32(42)
   const rows = []
-  const combos = []
-  for (const city of cities) {
-    for (const program of programs.slice(0, 2 + Math.floor(rand() * 2))) {
-      for (const channel of channels.slice(0, 2 + Math.floor(rand() * 2))) combos.push({ city, program, channel })
-    }
-  }
-  const activeCombos = combos.slice(0, 16)
-  const period = '2026H1'
-  let id = 0
-  for (const { city, program, channel } of activeCombos) {
-    const zone = zones[city]
-    const campaignId = `CMP${1000 + id}`
-    const campaignName = `MKT_${channel.code}_${period}_${programCode[program]}_${zone.slice(0, 3).toUpperCase()}_${cityCode[city]}`
-    const adsetCount = 3 + Math.floor(rand() * 2)
-    const adsets = Array.from({ length: adsetCount }, (_, index) => `AdSet_${index + 1}_${program.split(' ')[0]}`)
-    const targetCpl = 8 + rand() * 6
-    const ads = adsets.flatMap((adset, adsetIndex) => {
-      const adCount = 2
-      return Array.from({ length: adCount }, (_, adIndex) => ({
-        adset,
-        name: `Creative_${adsetIndex + 1}_${adIndex + 1}_${program.split(' ')[0]}`,
-        // ponytail: a couple of ads per combo are deliberately inefficient to seed the "pause" alerts.
-        inefficient: adIndex === adCount - 1 && adsetIndex === 0,
-      }))
-    })
-    for (let day = 0; day < daySpanJanToAug2026; day++) {
-      const date = new Date(2026, 0, 1 + day).toISOString().slice(0, 10)
-      for (const ad of ads) {
-        const impressions = Math.round(800 + rand() * 4000)
-        const reach = Math.round(impressions * (0.55 + rand() * 0.2))
-        const ctr = 0.01 + rand() * 0.02
-        const clicks = Math.round(impressions * ctr)
-        const leadRate = ad.inefficient ? 0.015 + rand() * 0.01 : 0.05 + rand() * 0.05
-        const leads = Math.max(0, Math.round(clicks * leadRate))
-        const conversions = Math.round(leads * (0.15 + rand() * 0.15))
-        const spendPerClick = 0.4 + rand() * 0.5
-        const spend = Number((clicks * spendPerClick * (ad.inefficient ? 1.6 : 1)).toFixed(2))
-        rows.push([date, zone, city, program, channel.name, campaignName, campaignId, ad.adset, ad.name, spend, impressions, reach, clicks, leads, conversions, Number(targetCpl.toFixed(2))])
+  let adId = 5000
+  for (const campaignName of metaCampaigns) {
+    const campaignId = `${120210000000000 + metaCampaigns.indexOf(campaignName)}`
+    const adsetCount = 2 + Math.floor(rand() * 2)
+    for (let adsetIndex = 0; adsetIndex < adsetCount; adsetIndex++) {
+      const adsetId = `${campaignId}${adsetIndex}`
+      const adsetName = `AdSet_${adsetIndex + 1}_${campaignName.split('_')[0]}`
+      const inefficient = adsetIndex === 0
+      for (let adIndex = 0; adIndex < 2; adIndex++) {
+        adId++
+        const adName = `Creative_${adsetIndex + 1}_${adIndex + 1}`
+        for (let day = 0; day < daySpan; day++) {
+          const date = seedDate(day).toISOString().slice(0, 10)
+          const impressions = Math.round(800 + rand() * 4000)
+          const reach = Math.round(impressions * (0.55 + rand() * 0.2))
+          const frequency = Number((impressions / Math.max(reach, 1)).toFixed(2))
+          const ctr = 0.01 + rand() * 0.02
+          const clicks = Math.round(impressions * ctr)
+          const spendPerClick = 0.4 + rand() * 0.5
+          const spend = Number((clicks * spendPerClick * (inefficient ? 1.6 : 1)).toFixed(2))
+          const cpc = Number((spend / Math.max(clicks, 1)).toFixed(2))
+          const cpm = Number((spend / Math.max(impressions, 1) * 1000).toFixed(2))
+          const leadRate = inefficient ? 0.015 + rand() * 0.01 : 0.05 + rand() * 0.05
+          const leads = Math.max(0, Math.round(clicks * leadRate))
+          const conversions = Math.round(leads * (0.15 + rand() * 0.15))
+          const conversationsStarted = Math.max(0, Math.round(clicks * (0.03 + rand() * 0.04)))
+          const firstReplies = Math.round(conversationsStarted * (0.7 + rand() * 0.25))
+          const conversationsReplied = Math.round(conversationsStarted * (0.5 + rand() * 0.3))
+          const inlineLinkClicks = Math.round(clicks * (0.7 + rand() * 0.2))
+          const postReactions = Math.round(impressions * (0.01 + rand() * 0.02))
+          const postEngagement = Math.round(postReactions + clicks * (2 + rand() * 3))
+          const videoViews = Math.round(impressions * (0.1 + rand() * 0.25))
+          const actions = [
+            { action_type: 'onsite_conversion.lead_grouped', value: leads },
+            { action_type: 'offsite_conversion.fb_pixel_purchase', value: conversions },
+            { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: conversationsStarted },
+            { action_type: 'onsite_conversion.messaging_first_reply', value: firstReplies },
+            { action_type: 'onsite_conversion.messaging_conversation_replied_7d', value: conversationsReplied },
+            { action_type: 'link_click', value: inlineLinkClicks },
+            { action_type: 'post_reaction', value: postReactions },
+            { action_type: 'post_engagement', value: postEngagement },
+            { action_type: 'page_engagement', value: postEngagement },
+            { action_type: 'video_view', value: videoViews },
+          ]
+          rows.push([
+            date, metaAccountId, campaignId, campaignName, adsetId, adsetName, `${adId}`, adName,
+            spend, impressions, reach, clicks, frequency, cpc, cpm, Number((ctr * 100).toFixed(2)),
+            JSON.stringify(actions), leads, conversions, targetCplByCampaign[campaignName],
+            conversationsStarted, firstReplies, conversationsReplied,
+            inlineLinkClicks, postEngagement, videoViews,
+          ])
+        }
       }
     }
-    id++
   }
   return rows
 }
 
-function buildAudienceBreakdown(campaignRows) {
+// ponytail: real Meta Ads Insights breakdown shape (breakdowns=[age,gender]), aggregated from the ad-level rows.
+function buildMetaAudienceBreakdown(adRows) {
   const rand = mulberry32(99)
-  const byCampaignDate = new Map()
-  for (const row of campaignRows) {
-    const [date, , , , , , campaignId, , , , impressions, , clicks, leads] = row
-    const key = `${date}|${campaignId}`
-    const entry = byCampaignDate.get(key) || { date, campaignId, impressions: 0, clicks: 0, leads: 0 }
-    entry.impressions += impressions
-    entry.clicks += clicks
-    entry.leads += leads
-    byCampaignDate.set(key, entry)
+  const byCampaignAdDate = new Map()
+  for (const row of adRows) {
+    const [date, , campaignId, , , , adId, , , impressions, , clicks, , , , , , leads] = row
+    const key = `${date}|${campaignId}|${adId}`
+    byCampaignAdDate.set(key, { date, campaignId, adId, impressions, clicks, leads })
   }
   const rows = []
-  for (const { date, campaignId, impressions, clicks, leads } of byCampaignDate.values()) {
-    const genderShare = { male: 0.4 + rand() * 0.2 }
-    genderShare.female = 1 - genderShare.male
-    for (const gender of genders) {
-      const ageWeights = ageRanges.map(() => rand())
-      const ageTotal = ageWeights.reduce((sum, weight) => sum + weight, 0)
-      ageRanges.forEach((ageRange, index) => {
-        const share = genderShare[gender] * (ageWeights[index] / ageTotal)
-        rows.push([
-          date, campaignId, gender, ageRange,
-          Math.round(impressions * share), Math.round(clicks * share), Math.max(0, Math.round(leads * share)),
-        ])
+  for (const { date, campaignId, adId, impressions, clicks, leads } of byCampaignAdDate.values()) {
+    const genderWeights = genders.map((gender) => (gender === 'unknown' ? rand() * 0.05 : rand()))
+    const genderTotal = genderWeights.reduce((sum, w) => sum + w, 0)
+    genders.forEach((gender, gIndex) => {
+      const genderShare = genderWeights[gIndex] / genderTotal
+      const ageWeights = ages.map(() => rand())
+      const ageTotal = ageWeights.reduce((sum, w) => sum + w, 0)
+      ages.forEach((age, aIndex) => {
+        const share = genderShare * (ageWeights[aIndex] / ageTotal)
+        const rowImpressions = Math.round(impressions * share)
+        if (!rowImpressions) return
+        rows.push([date, campaignId, adId, age, gender, rowImpressions, Math.round(clicks * share), Math.round(rowImpressions * (0.55 + rand() * 0.2)), Math.round(leads * share)])
       })
-    }
+    })
+  }
+  return rows
+}
+
+const countries = ['EC', 'CO', 'PE', 'MX', 'US']
+const regionsByCountry = { EC: ['Pichincha', 'Guayas', 'Azuay'], CO: ['Bogotá D.C.', 'Antioquia'], PE: ['Lima'], MX: ['CDMX', 'Jalisco'], US: ['Florida'] }
+// ponytail: one representative city per region, mirrors real Meta Ads Insights breakdowns=[country,region] rows without exploding row count with a 4th split dimension.
+const cityByRegion = {
+  Pichincha: 'Quito', Guayas: 'Guayaquil', Azuay: 'Cuenca',
+  'Bogotá D.C.': 'Bogotá', Antioquia: 'Medellín',
+  Lima: 'Lima', CDMX: 'Ciudad de México', Jalisco: 'Guadalajara', Florida: 'Miami',
+}
+
+// ponytail: real Meta Ads Insights breakdown shape (breakdowns=[country,region]), aggregated from the ad-level rows.
+function buildMetaGeoBreakdown(adRows) {
+  const rand = mulberry32(21)
+  const byAdDate = new Map()
+  for (const row of adRows) {
+    const [date, , campaignId, , , , adId, , spend, impressions, reach, clicks, , , , , , leads] = row
+    byAdDate.set(`${date}|${adId}`, { date, campaignId, adId, spend, impressions, reach, clicks, leads })
+  }
+  const rows = []
+  for (const { date, campaignId, adId, spend, impressions, reach, clicks, leads } of byAdDate.values()) {
+    const countryWeights = countries.map((country) => (country === 'EC' ? 0.4 + rand() * 0.2 : rand() * 0.2))
+    const countryTotal = countryWeights.reduce((sum, w) => sum + w, 0)
+    countries.forEach((country, index) => {
+      const countryShare = countryWeights[index] / countryTotal
+      if (countryShare < 0.03) return
+      const regions = regionsByCountry[country]
+      const regionWeights = regions.map(() => rand())
+      const regionTotal = regionWeights.reduce((sum, w) => sum + w, 0)
+      regions.forEach((region, rIndex) => {
+        const share = countryShare * (regionWeights[rIndex] / regionTotal)
+        const rowImpressions = Math.round(impressions * share)
+        if (!rowImpressions) return
+        rows.push([date, campaignId, adId, country, region, cityByRegion[region], rowImpressions, Math.round(clicks * share), Number((spend * share).toFixed(2)), Math.round(reach * share), Math.round(leads * share)])
+      })
+    })
   }
   return rows
 }
 
 const interests = ['Educación online', 'Becas y financiamiento', 'Desarrollo profesional', 'Tecnología', 'Emprendimiento', 'Idiomas']
+const genderCodes = { male: 1, female: 2 }
+const optimizationGoals = ['LEAD_GENERATION', 'CONVERSATIONS', 'OFFSITE_CONVERSIONS', 'LINK_CLICKS']
+// ponytail: real Meta billing_event is constrained by optimization_goal, not free-floating — LINK_CLICKS goal bills per click, the rest bill per impression.
+const billingEventByGoal = { LEAD_GENERATION: 'IMPRESSIONS', CONVERSATIONS: 'IMPRESSIONS', OFFSITE_CONVERSIONS: 'IMPRESSIONS', LINK_CLICKS: 'LINK_CLICKS' }
+const attributionWindows = [
+  { event_type: 'CLICK_THROUGH', window_days: 7 },
+  { event_type: 'CLICK_THROUGH', window_days: 1 },
+  { event_type: 'VIEW_THROUGH', window_days: 1 },
+]
 
-// ponytail: deterministic mock targeting data, same seeded-PRNG pattern as buildAudienceBreakdown — no real Meta targeting API in this demo.
-function buildInterestTargeting() {
-  const rand = mulberry32(7)
+// ponytail: real Marketing API AdSet.targeting field shape (age_min/age_max/genders/geo_locations/flexible_spec.interests) — a real resource field, not Ads Insights.
+function buildMetaAdsets(adRows) {
+  const rand = mulberry32(31)
+  const seen = new Map()
+  for (const row of adRows) {
+    const [, , campaignId, , adsetId, adsetName] = row
+    if (!seen.has(adsetId)) seen.set(adsetId, { adsetId, adsetName, campaignId })
+  }
+  return [...seen.values()].map(({ adsetId, adsetName, campaignId }) => {
+    const ageMin = [18, 25][Math.floor(rand() * 2)]
+    const ageMax = ageMin + 10 + Math.floor(rand() * 20)
+    const genderKeys = rand() < 0.3 ? ['male'] : rand() < 0.6 ? ['female'] : ['male', 'female']
+    const countries = ['EC', ...(rand() < 0.4 ? ['CO'] : [])]
+    const picks = [...interests].sort(() => rand() - 0.5).slice(0, 2 + Math.floor(rand() * 2))
+    const interestObjs = picks.map((name, index) => ({ id: `600${adsetId}${index}`, name }))
+    // ponytail: adsetIndex 0 is the "inefficient" cohort seeded in buildMetaAdInsights (same adsetId suffix) — correlate the goal with it so "CPL por optimization_goal" tells a real, reproducible story instead of random noise.
+    const inefficient = adsetId.slice(-1) === '0'
+    const optimizationGoal = rand() < 0.7
+      ? (inefficient ? 'LINK_CLICKS' : 'LEAD_GENERATION')
+      : optimizationGoals[Math.floor(rand() * optimizationGoals.length)]
+    const attributionSpec = [attributionWindows[Math.floor(rand() * attributionWindows.length)]]
+    const targeting = {
+      age_min: ageMin,
+      age_max: ageMax,
+      genders: genderKeys.map((key) => genderCodes[key]),
+      geo_locations: { countries },
+      flexible_spec: [{ interests: interestObjs }],
+    }
+    return [
+      adsetId, adsetName, campaignId, ageMin, ageMax,
+      JSON.stringify(genderKeys), JSON.stringify(countries), JSON.stringify(interestObjs), JSON.stringify(targeting),
+      optimizationGoal, billingEventByGoal[optimizationGoal], JSON.stringify(attributionSpec),
+    ]
+  })
+}
+
+const devicePlatforms = ['mobile_app', 'desktop', 'mobile_web']
+const publisherPlatforms = ['facebook', 'instagram', 'audience_network', 'messenger']
+
+// ponytail: real Meta Ads Insights breakdown shape (breakdowns=[device_platform,publisher_platform]), aggregated from the ad-level rows.
+function buildMetaPlatformBreakdown(adRows) {
+  const rand = mulberry32(55)
   const rows = []
-  for (const program of programs) {
-    const picks = [...interests].sort(() => rand() - 0.5).slice(0, 3 + Math.floor(rand() * 2))
-    const weights = picks.map(() => rand())
-    const total = weights.reduce((sum, weight) => sum + weight, 0)
-    picks.forEach((interest, index) => rows.push([program, interest, Number((weights[index] / total).toFixed(3))]))
+  for (const row of adRows) {
+    const [date, , campaignId, , , , adId, , spend, impressions, , clicks, , , , , , leads] = row
+    const deviceWeights = devicePlatforms.map(() => rand())
+    const deviceTotal = deviceWeights.reduce((sum, w) => sum + w, 0)
+    devicePlatforms.forEach((devicePlatform, dIndex) => {
+      const deviceShare = deviceWeights[dIndex] / deviceTotal
+      const publisherWeights = publisherPlatforms.map((p) => (p === 'facebook' ? 0.4 + rand() * 0.2 : rand() * 0.2))
+      const publisherTotal = publisherWeights.reduce((sum, w) => sum + w, 0)
+      publisherPlatforms.forEach((publisherPlatform, pIndex) => {
+        const share = deviceShare * (publisherWeights[pIndex] / publisherTotal)
+        const rowImpressions = Math.round(impressions * share)
+        if (!rowImpressions) return
+        rows.push([date, campaignId, adId, devicePlatform, publisherPlatform, rowImpressions, Math.round(clicks * share), Number((spend * share).toFixed(2)), Math.round(leads * share)])
+      })
+    })
   }
   return rows
 }
@@ -131,107 +252,355 @@ function buildInterestTargeting() {
 function createDemoDatabase() {
   const db = new DatabaseSync(':memory:')
   db.exec(`
-    CREATE TABLE campaigns (
+    CREATE TABLE meta_ad_insights (
       id INTEGER PRIMARY KEY,
       date TEXT NOT NULL,
-      zone_name TEXT NOT NULL,
-      city_name TEXT NOT NULL,
-      program_name TEXT NOT NULL,
-      channel TEXT NOT NULL,
-      campaign_name TEXT NOT NULL,
+      account_id TEXT NOT NULL,
       campaign_id TEXT NOT NULL,
+      campaign_name TEXT NOT NULL,
+      adset_id TEXT NOT NULL,
       adset_name TEXT NOT NULL,
+      ad_id TEXT NOT NULL,
       ad_name TEXT NOT NULL,
       spend REAL NOT NULL,
       impressions INTEGER NOT NULL,
       reach INTEGER NOT NULL,
       clicks INTEGER NOT NULL,
+      frequency REAL NOT NULL,
+      cpc REAL NOT NULL,
+      cpm REAL NOT NULL,
+      ctr REAL NOT NULL,
+      actions_json TEXT NOT NULL,
       leads INTEGER NOT NULL,
       conversions INTEGER NOT NULL,
-      target_cpl REAL NOT NULL
+      target_cpl REAL NOT NULL,
+      conversations_started INTEGER NOT NULL,
+      first_replies INTEGER NOT NULL,
+      conversations_replied INTEGER NOT NULL,
+      inline_link_clicks INTEGER NOT NULL,
+      post_engagement INTEGER NOT NULL,
+      video_views INTEGER NOT NULL
     );
-    CREATE TABLE audience_breakdown (
+    CREATE TABLE meta_platform_breakdown (
       id INTEGER PRIMARY KEY,
       date TEXT NOT NULL,
       campaign_id TEXT NOT NULL,
-      gender TEXT NOT NULL,
-      age_range TEXT NOT NULL,
+      ad_id TEXT NOT NULL,
+      device_platform TEXT NOT NULL,
+      publisher_platform TEXT NOT NULL,
       impressions INTEGER NOT NULL,
       clicks INTEGER NOT NULL,
+      spend REAL NOT NULL,
       leads INTEGER NOT NULL
     );
+    CREATE TABLE meta_audience_breakdown (
+      id INTEGER PRIMARY KEY,
+      date TEXT NOT NULL,
+      campaign_id TEXT NOT NULL,
+      ad_id TEXT NOT NULL,
+      age TEXT NOT NULL,
+      gender TEXT NOT NULL,
+      impressions INTEGER NOT NULL,
+      clicks INTEGER NOT NULL,
+      reach INTEGER NOT NULL,
+      leads INTEGER NOT NULL
+    );
+    CREATE TABLE meta_geo_breakdown (
+      id INTEGER PRIMARY KEY,
+      date TEXT NOT NULL,
+      campaign_id TEXT NOT NULL,
+      ad_id TEXT NOT NULL,
+      country TEXT NOT NULL,
+      region TEXT NOT NULL,
+      city TEXT NOT NULL,
+      impressions INTEGER NOT NULL,
+      clicks INTEGER NOT NULL,
+      spend REAL NOT NULL,
+      reach INTEGER NOT NULL,
+      leads INTEGER NOT NULL
+    );
+    CREATE TABLE meta_adsets (
+      id INTEGER PRIMARY KEY,
+      adset_id TEXT NOT NULL UNIQUE,
+      adset_name TEXT NOT NULL,
+      campaign_id TEXT NOT NULL,
+      age_min INTEGER NOT NULL,
+      age_max INTEGER NOT NULL,
+      genders_json TEXT NOT NULL,
+      countries_json TEXT NOT NULL,
+      interests_json TEXT NOT NULL,
+      targeting_json TEXT NOT NULL,
+      optimization_goal TEXT NOT NULL,
+      billing_event TEXT NOT NULL,
+      attribution_spec_json TEXT NOT NULL
+    );
+  `)
+  db.exec(`
     CREATE TABLE __bi_tables (name TEXT PRIMARY KEY, description TEXT NOT NULL, domain TEXT NOT NULL);
     CREATE TABLE __bi_columns (table_name TEXT NOT NULL, column_name TEXT NOT NULL, description TEXT NOT NULL, business_type TEXT NOT NULL, role TEXT NOT NULL, synonyms TEXT NOT NULL DEFAULT '', PRIMARY KEY (table_name, column_name));
     CREATE TABLE __bi_relationships (from_table TEXT NOT NULL, from_column TEXT NOT NULL, to_table TEXT NOT NULL, to_column TEXT NOT NULL, description TEXT NOT NULL);
     CREATE TABLE __bi_metrics (name TEXT PRIMARY KEY, description TEXT NOT NULL, expression_sql TEXT NOT NULL, format TEXT NOT NULL);
     CREATE TABLE __bi_verified_queries (question TEXT NOT NULL, sql TEXT NOT NULL, title TEXT NOT NULL, chart TEXT NOT NULL);
-    CREATE TABLE interest_targeting (id INTEGER PRIMARY KEY, program_name TEXT NOT NULL, interest TEXT NOT NULL, share REAL NOT NULL);
   `)
-  const insert = db.prepare('INSERT INTO campaigns (date, zone_name, city_name, program_name, channel, campaign_name, campaign_id, adset_name, ad_name, spend, impressions, reach, clicks, leads, conversions, target_cpl) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  const campaignRows = buildSeed()
-  for (const row of campaignRows) insert.run(...row)
 
-  const insertAudience = db.prepare('INSERT INTO audience_breakdown (date, campaign_id, gender, age_range, impressions, clicks, leads) VALUES (?, ?, ?, ?, ?, ?, ?)')
-  for (const row of buildAudienceBreakdown(campaignRows)) insertAudience.run(...row)
+  loadMetaAds(db, buildMetaAdsMock({ days: daySpan }))
 
-  const insertInterest = db.prepare('INSERT INTO interest_targeting (program_name, interest, share) VALUES (?, ?, ?)')
-  for (const row of buildInterestTargeting()) insertInterest.run(...row)
+  const adRows = buildMetaAdInsights()
+  const insertAd = db.prepare('INSERT INTO meta_ad_insights (date, account_id, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, spend, impressions, reach, clicks, frequency, cpc, cpm, ctr, actions_json, leads, conversions, target_cpl, conversations_started, first_replies, conversations_replied, inline_link_clicks, post_engagement, video_views) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  for (const row of adRows) insertAd.run(...row)
 
-  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('campaigns', 'Daily paid-marketing performance by campaign, ad set, and creative, joined with CRM enrollment outcomes.', 'marketing')
-  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('audience_breakdown', 'Daily gender and age segmentation of a campaign audience.', 'marketing')
+  const insertBreakdown = db.prepare('INSERT INTO meta_audience_breakdown (date, campaign_id, ad_id, age, gender, impressions, clicks, reach, leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  for (const row of buildMetaAudienceBreakdown(adRows)) insertBreakdown.run(...row)
+
+  const insertGeo = db.prepare('INSERT INTO meta_geo_breakdown (date, campaign_id, ad_id, country, region, city, impressions, clicks, spend, reach, leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  for (const row of buildMetaGeoBreakdown(adRows)) insertGeo.run(...row)
+
+  const insertPlatform = db.prepare('INSERT INTO meta_platform_breakdown (date, campaign_id, ad_id, device_platform, publisher_platform, impressions, clicks, spend, leads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  for (const row of buildMetaPlatformBreakdown(adRows)) insertPlatform.run(...row)
+
+  const insertAdset = db.prepare('INSERT INTO meta_adsets (adset_id, adset_name, campaign_id, age_min, age_max, genders_json, countries_json, interests_json, targeting_json, optimization_goal, billing_event, attribution_spec_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  for (const row of buildMetaAdsets(adRows)) insertAdset.run(...row)
+
+  loadInstagram(db, buildInstagramMock({ days: daySpan }))
+
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('meta_ad_insights', 'Daily Meta Ads Insights per ad — mirrors GET /{ad-account-id}/insights fields (spend, impressions, reach, clicks, frequency, cpc, cpm, ctr, actions).', 'meta_ads')
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('meta_audience_breakdown', 'Meta Ads Insights with breakdowns=[age,gender] per ad/day.', 'meta_ads')
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('meta_geo_breakdown', 'Meta Ads Insights with breakdowns=[country,region] per ad/day.', 'meta_ads')
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('meta_platform_breakdown', 'Meta Ads Insights with breakdowns=[device_platform,publisher_platform] per ad/day.', 'meta_ads')
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('meta_adsets', 'Meta AdSet.targeting field — the real audience configuration set by the advertiser (age range, genders, countries, interests). This is a resource field (GET /{adset_id}?fields=targeting), NOT an Ads Insights metric — it never changes with date filters.', 'meta_ads')
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('instagram_account_insights', 'Daily Instagram account insights (organic) — GET /{ig-user-id}/insights with period=day: reach, views, accounts_engaged, likes, comments, shares, saves, total_interactions, profile_links_taps. Not Ads data.', 'instagram')
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('instagram_media_insights', 'Per-media Instagram data (organic): IG Media node fields (media_type, media_product_type, caption, timestamp, permalink, like_count, comments_count) plus GET /{ig-media-id}/insights metrics (lifetime).', 'instagram')
+  db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('instagram_audience_demographics', 'Instagram follower_demographics (lifetime snapshot). One row per breakdown value; each dimension (age, gender, country, city) sums to the follower count on its own — the API does not cross them.', 'instagram')
 
   const column = db.prepare('INSERT INTO __bi_columns (table_name, column_name, description, business_type, role, synonyms) VALUES (?, ?, ?, ?, ?, ?)')
-  column.run('campaigns', 'date', 'Calendar day of the spend/performance record.', 'date', 'dimension', 'fecha,day,periodo')
-  column.run('campaigns', 'zone_name', 'Geographic zone (Sierra, Costa).', 'text', 'dimension', 'zona,region,zone')
-  column.run('campaigns', 'city_name', 'City or campus (Quito, Guayaquil, Riobamba, Cayambe).', 'text', 'dimension', 'ciudad,sede,campus,centro,city')
-  column.run('campaigns', 'program_name', 'Academic program or career being promoted.', 'text', 'dimension', 'programa,carrera,program,línea de negocio')
-  column.run('campaigns', 'channel', 'Advertising platform (Meta Ads, TikTok Ads, LinkedIn Ads, Google Ads).', 'text', 'dimension', 'canal,plataforma,channel,platform')
-  column.run('campaigns', 'campaign_name', 'Corporate-naming-convention campaign identifier (MKT_CANAL_PERIODO_PROGRAMA_ZONA_CIUDAD).', 'text', 'dimension', 'campaña,campaign')
-  column.run('campaigns', 'campaign_id', 'Campaign unique id.', 'text', 'dimension', 'id de campaña')
-  column.run('campaigns', 'adset_name', 'Ad set / conjunto de anuncios within the campaign.', 'text', 'dimension', 'conjunto de anuncios,adset')
-  column.run('campaigns', 'ad_name', 'Ad creative / arte publicitario name.', 'text', 'dimension', 'arte,creativo,anuncio,ad,creative')
-  column.run('campaigns', 'spend', 'Advertising spend in USD.', 'currency', 'measure', 'gasto,inversión,spend,costo')
-  column.run('campaigns', 'impressions', 'Number of ad impressions.', 'number', 'measure', 'impresiones')
-  column.run('campaigns', 'reach', 'Number of unique accounts reached.', 'number', 'measure', 'alcance,reach,cuentas únicas')
-  column.run('campaigns', 'clicks', 'Number of ad clicks.', 'number', 'measure', 'clics')
-  column.run('campaigns', 'leads', 'Number of leads generated.', 'number', 'measure', 'leads,prospectos')
-  column.run('campaigns', 'conversions', 'Enrollments/sales attributed in the CRM/DW.', 'number', 'measure', 'matrículas,conversiones,ventas,enrollments')
-  column.run('campaigns', 'target_cpl', 'Target cost-per-lead goal for this campaign.', 'currency', 'measure', 'meta de cpl,cpl objetivo,target cpl')
+  column.run('meta_ad_insights', 'date', 'Calendar day of the Ads Insights record.', 'date', 'dimension', 'fecha,day')
+  column.run('meta_ad_insights', 'account_id', 'Meta ad account id.', 'text', 'dimension', 'cuenta,account')
+  column.run('meta_ad_insights', 'campaign_id', 'Meta campaign id.', 'text', 'dimension', 'id de campaña')
+  column.run('meta_ad_insights', 'campaign_name', 'Meta campaign name.', 'text', 'dimension', 'campaña,campaign')
+  column.run('meta_ad_insights', 'adset_id', 'Meta ad set id.', 'text', 'dimension', 'id de conjunto')
+  column.run('meta_ad_insights', 'adset_name', 'Meta ad set name.', 'text', 'dimension', 'conjunto de anuncios,adset')
+  column.run('meta_ad_insights', 'ad_id', 'Meta ad id.', 'text', 'dimension', 'id de anuncio')
+  column.run('meta_ad_insights', 'ad_name', 'Meta ad creative name.', 'text', 'dimension', 'arte,creativo,anuncio,ad,creative')
+  column.run('meta_ad_insights', 'spend', 'Amount spent in USD (real Ads Insights field `spend`).', 'currency', 'measure', 'gasto,inversión,spend,costo')
+  column.run('meta_ad_insights', 'impressions', 'Number of impressions.', 'number', 'measure', 'impresiones')
+  column.run('meta_ad_insights', 'reach', 'Number of unique accounts reached.', 'number', 'measure', 'alcance,reach')
+  column.run('meta_ad_insights', 'clicks', 'Number of clicks.', 'number', 'measure', 'clics')
+  column.run('meta_ad_insights', 'frequency', 'Average times each person saw the ad (impressions/reach).', 'number', 'measure', 'frecuencia')
+  column.run('meta_ad_insights', 'cpc', 'Real Ads Insights field: cost per click.', 'currency', 'measure', 'costo por clic')
+  column.run('meta_ad_insights', 'cpm', 'Real Ads Insights field: cost per 1000 impressions.', 'currency', 'measure', 'costo por mil')
+  column.run('meta_ad_insights', 'ctr', 'Real Ads Insights field: click-through rate, percentage.', 'number', 'measure', 'ctr,tasa de clics')
+  column.run('meta_ad_insights', 'actions_json', 'Raw `actions` field as returned by Ads Insights: JSON array of {action_type, value}. leads/conversions below are flattened from this at ingestion time, same as any real ETL landing this API response.', 'text', 'measure', 'acciones,actions,conversiones detalladas')
+  column.run('meta_ad_insights', 'leads', 'Derived from actions_json where action_type = onsite_conversion.lead_grouped. Not a native Ads Insights column.', 'number', 'measure', 'leads,prospectos')
+  column.run('meta_ad_insights', 'conversions', 'Derived from actions_json where action_type = offsite_conversion.fb_pixel_purchase. Not a native Ads Insights column.', 'number', 'measure', 'conversiones,ventas')
+  column.run('meta_ad_insights', 'conversations_started', 'Derived from actions_json where action_type = onsite_conversion.messaging_conversation_started_7d (real Messenger/WhatsApp action type). Not a native Ads Insights column.', 'number', 'measure', 'conversaciones,chats,mensajes')
+  column.run('meta_ad_insights', 'first_replies', 'Derived from actions_json where action_type = onsite_conversion.messaging_first_reply (real action type). Not a native Ads Insights column.', 'number', 'measure', 'primera respuesta')
+  column.run('meta_ad_insights', 'conversations_replied', 'Derived from actions_json where action_type = onsite_conversion.messaging_conversation_replied_7d (real action type). Not a native Ads Insights column.', 'number', 'measure', 'conversaciones respondidas')
+  column.run('meta_ad_insights', 'target_cpl', 'Internal business goal for cost-per-lead. Not a Meta API field — set by the marketing team.', 'currency', 'measure', 'meta de cpl,cpl objetivo')
+  column.run('meta_ad_insights', 'inline_link_clicks', 'Derived from actions_json where action_type = link_click (real Ads Insights field `inline_link_clicks`).', 'number', 'measure', 'clics en el enlace,link clicks')
+  column.run('meta_ad_insights', 'post_engagement', 'Derived from actions_json where action_type = post_engagement / page_engagement (real Ads Insights action types).', 'number', 'measure', 'interacciones con la publicación,post engagement')
+  column.run('meta_ad_insights', 'video_views', 'Derived from actions_json where action_type = video_view (real Ads Insights action type).', 'number', 'measure', 'reproducciones de video,video views')
 
-  column.run('audience_breakdown', 'date', 'Calendar day of the breakdown record.', 'date', 'dimension', 'fecha,day')
-  column.run('audience_breakdown', 'campaign_id', 'Campaign unique id, joins to campaigns.campaign_id.', 'text', 'dimension', 'id de campaña')
-  column.run('audience_breakdown', 'gender', 'Audience gender, Meta Ads Insights breakdown values (male, female).', 'text', 'dimension', 'género,sexo,gender,hombre,mujer')
-  column.run('audience_breakdown', 'age_range', 'Audience age bracket (18-24, 25-34, 35-44, 45-54).', 'text', 'dimension', 'edad,rango de edad,age')
-  column.run('audience_breakdown', 'impressions', 'Impressions for this gender/age segment.', 'number', 'measure', 'impresiones')
-  column.run('audience_breakdown', 'clicks', 'Clicks for this gender/age segment.', 'number', 'measure', 'clics')
-  column.run('audience_breakdown', 'leads', 'Leads for this gender/age segment.', 'number', 'measure', 'leads,prospectos')
+  column.run('meta_platform_breakdown', 'date', 'Calendar day of the breakdown record.', 'date', 'dimension', 'fecha,day')
+  column.run('meta_platform_breakdown', 'campaign_id', 'Campaign id, joins to meta_ad_insights.campaign_id.', 'text', 'dimension', 'id de campaña')
+  column.run('meta_platform_breakdown', 'ad_id', 'Ad id, joins to meta_ad_insights.ad_id.', 'text', 'dimension', 'id de anuncio')
+  column.run('meta_platform_breakdown', 'device_platform', 'Real Ads Insights breakdown value: mobile_app, desktop or mobile_web.', 'text', 'dimension', 'dispositivo,device,plataforma')
+  column.run('meta_platform_breakdown', 'publisher_platform', 'Real Ads Insights breakdown value: facebook, instagram, audience_network or messenger.', 'text', 'dimension', 'red,publisher,plataforma de publicación')
+  column.run('meta_platform_breakdown', 'impressions', 'Impressions for this device/platform segment.', 'number', 'measure', 'impresiones')
+  column.run('meta_platform_breakdown', 'clicks', 'Clicks for this device/platform segment.', 'number', 'measure', 'clics')
+  column.run('meta_platform_breakdown', 'spend', 'Spend for this device/platform segment.', 'currency', 'measure', 'gasto,inversión')
+  column.run('meta_platform_breakdown', 'leads', 'Leads for this device/platform segment.', 'number', 'measure', 'leads,prospectos')
 
-  db.prepare('INSERT INTO __bi_relationships (from_table, from_column, to_table, to_column, description) VALUES (?, ?, ?, ?, ?)').run('audience_breakdown', 'campaign_id', 'campaigns', 'campaign_id', "Each audience_breakdown row enriches a campaign/date with a gender and age slice. campaigns has many rows per campaign_id (one per ad set/creative/day), so joining audience_breakdown to campaigns to resolve a dimension like channel MUST first collapse campaigns with 'SELECT DISTINCT campaign_id, channel FROM campaigns' (or similar), otherwise the join fans out and inflates every sum.")
+  column.run('meta_audience_breakdown', 'date', 'Calendar day of the breakdown record.', 'date', 'dimension', 'fecha,day')
+  column.run('meta_audience_breakdown', 'campaign_id', 'Campaign id, joins to meta_ad_insights.campaign_id.', 'text', 'dimension', 'id de campaña')
+  column.run('meta_audience_breakdown', 'ad_id', 'Ad id, joins to meta_ad_insights.ad_id.', 'text', 'dimension', 'id de anuncio')
+  column.run('meta_audience_breakdown', 'age', 'Real Ads Insights breakdown value: age bracket.', 'text', 'dimension', 'edad,rango de edad,age')
+  column.run('meta_audience_breakdown', 'gender', 'Real Ads Insights breakdown value: male, female or unknown.', 'text', 'dimension', 'género,sexo,gender')
+  column.run('meta_audience_breakdown', 'impressions', 'Impressions for this age/gender segment.', 'number', 'measure', 'impresiones')
+  column.run('meta_audience_breakdown', 'clicks', 'Clicks for this age/gender segment.', 'number', 'measure', 'clics')
+  column.run('meta_audience_breakdown', 'reach', 'Reach for this age/gender segment.', 'number', 'measure', 'alcance,reach')
+  column.run('meta_audience_breakdown', 'leads', 'Leads for this age/gender segment, prorated from meta_ad_insights.leads by this segment\'s share of ad impressions (Ads Insights does not natively split leads by age/gender).', 'number', 'measure', 'leads,clientes potenciales')
 
-  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('total_spend', 'Total advertising spend.', 'SUM(spend)', 'currency')
-  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('total_leads', 'Total leads generated.', 'SUM(leads)', 'number')
-  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('cpl', 'Cost per lead: spend divided by leads. Always use this exact expression.', 'SUM(spend)/NULLIF(SUM(leads),0)', 'currency')
-  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('total_conversions', 'Total enrollments/conversions attributed in the CRM.', 'SUM(conversions)', 'number')
+  column.run('meta_geo_breakdown', 'date', 'Calendar day of the breakdown record.', 'date', 'dimension', 'fecha,day')
+  column.run('meta_geo_breakdown', 'campaign_id', 'Campaign id, joins to meta_ad_insights.campaign_id.', 'text', 'dimension', 'id de campaña')
+  column.run('meta_geo_breakdown', 'ad_id', 'Ad id, joins to meta_ad_insights.ad_id.', 'text', 'dimension', 'id de anuncio')
+  column.run('meta_geo_breakdown', 'country', 'Real Ads Insights breakdown value: country (ISO code).', 'text', 'dimension', 'país,country,pais')
+  column.run('meta_geo_breakdown', 'region', 'Real Ads Insights breakdown value: region/state within the country.', 'text', 'dimension', 'región,estado,provincia,region')
+  column.run('meta_geo_breakdown', 'city', 'Representative city for this region (one per region, mirrors a city-level breakdown).', 'text', 'dimension', 'ciudad,city')
+  column.run('meta_geo_breakdown', 'impressions', 'Impressions for this country/region segment.', 'number', 'measure', 'impresiones')
+  column.run('meta_geo_breakdown', 'clicks', 'Clicks for this country/region segment.', 'number', 'measure', 'clics')
+  column.run('meta_geo_breakdown', 'spend', 'Spend for this country/region segment.', 'currency', 'measure', 'gasto,inversión')
+  column.run('meta_geo_breakdown', 'reach', 'Reach for this country/region segment.', 'number', 'measure', 'alcance,reach')
+  column.run('meta_geo_breakdown', 'leads', 'Leads for this country/region segment, derived from actions the same way as meta_ad_insights.leads.', 'number', 'measure', 'leads,prospectos')
 
-  db.prepare('INSERT INTO __bi_verified_queries (question, sql, title, chart) VALUES (?, ?, ?, ?)').run(
-    'cpl by channel',
-    'SELECT channel, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM campaigns GROUP BY channel ORDER BY cpl DESC',
-    'CPL by Channel',
-    'bar',
+  column.run('meta_adsets', 'adset_id', 'Meta ad set id, joins to meta_ad_insights.adset_id.', 'text', 'dimension', 'id de conjunto')
+  column.run('meta_adsets', 'adset_name', 'Meta ad set name.', 'text', 'dimension', 'conjunto de anuncios,adset')
+  column.run('meta_adsets', 'campaign_id', 'Campaign id this adset belongs to.', 'text', 'dimension', 'id de campaña')
+  column.run('meta_adsets', 'age_min', 'Real AdSet.targeting field: minimum age configured by the advertiser.', 'number', 'dimension', 'edad mínima,targeting')
+  column.run('meta_adsets', 'age_max', 'Real AdSet.targeting field: maximum age configured by the advertiser.', 'number', 'dimension', 'edad máxima,targeting')
+  column.run('meta_adsets', 'genders_json', 'Real AdSet.targeting field `genders` flattened to a JSON array of male/female (both = no gender restriction).', 'text', 'dimension', 'género,targeting')
+  column.run('meta_adsets', 'countries_json', 'Real AdSet.targeting field `geo_locations.countries` flattened to a JSON array.', 'text', 'dimension', 'país,targeting,geo_locations')
+  column.run('meta_adsets', 'interests_json', 'Real AdSet.targeting field `flexible_spec[].interests` flattened to a JSON array of {id,name}.', 'text', 'dimension', 'intereses,targeting,flexible_spec')
+  column.run('meta_adsets', 'targeting_json', 'The raw AdSet.targeting object exactly as the Marketing API would return it (age_min, age_max, genders, geo_locations, flexible_spec).', 'text', 'dimension', 'targeting,configuración de audiencia')
+  column.run('meta_adsets', 'optimization_goal', 'Real AdSet field: what the delivery system optimizes for (LEAD_GENERATION, CONVERSATIONS, OFFSITE_CONVERSIONS, LINK_CLICKS).', 'text', 'dimension', 'objetivo de optimización,optimization goal')
+  column.run('meta_adsets', 'billing_event', 'Real AdSet field: what you are charged for. Determined by optimization_goal (IMPRESSIONS for LEAD_GENERATION/CONVERSATIONS/OFFSITE_CONVERSIONS, LINK_CLICKS for the LINK_CLICKS goal).', 'text', 'dimension', 'evento de facturación,billing event')
+  column.run('meta_adsets', 'attribution_spec_json', 'Real AdSet field `attribution_spec`: JSON array of {event_type, window_days} — the actual attribution window configured for this adset (not simulated).', 'text', 'dimension', 'ventana de atribución,attribution spec')
+
+  const igc = (t, c, d, type, role, syn = '') => column.run(t, c, d, type, role, syn)
+  igc('instagram_account_insights', 'date', 'Calendar day of the account insights record.', 'date', 'dimension', 'fecha,day')
+  igc('instagram_account_insights', 'ig_user_id', 'Instagram business account id.', 'text', 'dimension', 'cuenta de instagram')
+  igc('instagram_account_insights', 'reach', 'Instagram metric reach: unique accounts that saw content that day.', 'number', 'measure', 'alcance,reach')
+  igc('instagram_account_insights', 'views', 'Instagram metric views: times content was played or displayed (replaces impressions).', 'number', 'measure', 'visualizaciones,vistas,impresiones,views')
+  igc('instagram_account_insights', 'accounts_engaged', 'Instagram metric accounts_engaged.', 'number', 'measure', 'cuentas con interacción')
+  igc('instagram_account_insights', 'likes', 'Instagram metric likes across content that day.', 'number', 'measure', 'me gusta,likes')
+  igc('instagram_account_insights', 'comments', 'Instagram metric comments across content that day.', 'number', 'measure', 'comentarios')
+  igc('instagram_account_insights', 'shares', 'Instagram metric shares across content that day.', 'number', 'measure', 'compartidos')
+  igc('instagram_account_insights', 'saves', 'Instagram metric saves across content that day.', 'number', 'measure', 'guardados')
+  igc('instagram_account_insights', 'total_interactions', 'Instagram metric total_interactions.', 'number', 'measure', 'interacciones totales')
+  igc('instagram_account_insights', 'profile_links_taps', 'Instagram metric profile_links_taps (replaces profile_views).', 'number', 'measure', 'toques en enlaces del perfil')
+  igc('instagram_media_insights', 'media_id', 'Instagram media id.', 'text', 'dimension', 'id de publicación')
+  igc('instagram_media_insights', 'ig_user_id', 'Instagram business account id, joins to instagram_account_insights.ig_user_id.', 'text', 'dimension', 'cuenta de instagram')
+  igc('instagram_media_insights', 'media_type', 'IG Media field media_type: IMAGE, VIDEO or CAROUSEL_ALBUM.', 'text', 'dimension', 'tipo de publicación')
+  igc('instagram_media_insights', 'media_product_type', 'IG Media field media_product_type: FEED or REELS in this demo (reels are VIDEO + REELS).', 'text', 'dimension', 'formato,reel,feed')
+  igc('instagram_media_insights', 'caption', 'Post caption text.', 'text', 'dimension', 'descripción,caption')
+  igc('instagram_media_insights', 'timestamp', 'Post publish timestamp.', 'date', 'dimension', 'fecha de publicación')
+  igc('instagram_media_insights', 'permalink', 'IG Media field permalink.', 'text', 'dimension', 'enlace')
+  igc('instagram_media_insights', 'like_count', 'IG Media field like_count.', 'number', 'measure', 'me gusta')
+  igc('instagram_media_insights', 'comments_count', 'IG Media field comments_count.', 'number', 'measure', 'comentarios')
+  igc('instagram_media_insights', 'reach', 'Instagram media metric reach.', 'number', 'measure', 'alcance,reach')
+  igc('instagram_media_insights', 'views', 'Instagram media metric views.', 'number', 'measure', 'visualizaciones,vistas,reproducciones,views')
+  igc('instagram_media_insights', 'likes', 'Instagram media metric likes.', 'number', 'measure', 'me gusta,likes')
+  igc('instagram_media_insights', 'comments', 'Instagram media metric comments.', 'number', 'measure', 'comentarios')
+  igc('instagram_media_insights', 'shares', 'Instagram media metric shares.', 'number', 'measure', 'compartidos')
+  igc('instagram_media_insights', 'saved', 'Instagram media metric saved (named saves at account level).', 'number', 'measure', 'guardados,saves')
+  igc('instagram_media_insights', 'total_interactions', 'Instagram media metric total_interactions.', 'number', 'measure', 'interacciones totales')
+  igc('instagram_audience_demographics', 'ig_user_id', 'Instagram business account id.', 'text', 'dimension', 'cuenta de instagram')
+  igc('instagram_audience_demographics', 'dimension', 'follower_demographics breakdown: age, gender, country or city. Never filter two dimensions at once.', 'text', 'dimension', 'desglose')
+  igc('instagram_audience_demographics', 'value', 'Breakdown value (age bracket, gender F/M/U, country code or city).', 'text', 'dimension', 'edad,género,país,ciudad,age,gender,country,city')
+  igc('instagram_audience_demographics', 'followers', 'Followers in this breakdown value.', 'number', 'measure', 'seguidores,followers')
+  loadNetworkTables(db) // TikTok, LinkedIn y X (tablas planas desde los mocks de contrato)
+
+
+  db.prepare('INSERT INTO __bi_relationships (from_table, from_column, to_table, to_column, description) VALUES (?, ?, ?, ?, ?)').run(
+    'meta_audience_breakdown', 'ad_id', 'meta_ad_insights', 'ad_id',
+    "Each meta_audience_breakdown row is an age/gender slice of a meta_ad_insights ad/day. meta_ad_insights has exactly one row per ad/day already, so a 1:1 join on (date, ad_id) is safe — but if you need a dimension like campaign_name, resolve it first with 'SELECT DISTINCT ad_id, campaign_id, campaign_name FROM meta_ad_insights' to avoid any accidental fan-out.",
   )
-  db.prepare('INSERT INTO __bi_verified_queries (question, sql, title, chart) VALUES (?, ?, ?, ?)').run(
-    'impressions by gender and month on meta',
-    "SELECT strftime('%Y-%m', ab.date) AS month, ab.gender, SUM(ab.impressions) AS impressions FROM audience_breakdown ab JOIN (SELECT DISTINCT campaign_id, channel FROM campaigns) c ON c.campaign_id = ab.campaign_id WHERE c.channel = 'Meta Ads' GROUP BY month, ab.gender ORDER BY month",
-    'Impresiones mensuales por género (Meta Ads)',
-    'line',
+  db.prepare('INSERT INTO __bi_relationships (from_table, from_column, to_table, to_column, description) VALUES (?, ?, ?, ?, ?)').run(
+    'meta_geo_breakdown', 'ad_id', 'meta_ad_insights', 'ad_id',
+    "Each meta_geo_breakdown row is a country/region slice of a meta_ad_insights ad/day. Resolve dimensions like campaign_name first with 'SELECT DISTINCT ad_id, campaign_id, campaign_name FROM meta_ad_insights' before joining, to avoid fan-out.",
   )
+  db.prepare('INSERT INTO __bi_relationships (from_table, from_column, to_table, to_column, description) VALUES (?, ?, ?, ?, ?)').run(
+    'meta_platform_breakdown', 'ad_id', 'meta_ad_insights', 'ad_id',
+    "Each meta_platform_breakdown row is a device/publisher slice of a meta_ad_insights ad/day. Resolve dimensions like campaign_name first with 'SELECT DISTINCT ad_id, campaign_id, campaign_name FROM meta_ad_insights' before joining, to avoid fan-out.",
+  )
+  db.prepare('INSERT INTO __bi_relationships (from_table, from_column, to_table, to_column, description) VALUES (?, ?, ?, ?, ?)').run(
+    'meta_adsets', 'adset_id', 'meta_ad_insights', 'adset_id',
+    'meta_adsets has exactly one row per adset_id (targeting config, not time-series). Join to meta_ad_insights on adset_id to see performance for a targeting configuration — meta_ad_insights has many rows per adset_id (one per ad/day), so aggregate it first if you need per-adset totals.',
+  )
+  db.prepare('INSERT INTO __bi_relationships (from_table, from_column, to_table, to_column, description) VALUES (?, ?, ?, ?, ?)').run(
+    'instagram_media_insights', 'ig_user_id', 'instagram_account_insights', 'ig_user_id',
+    'Both tables share the same ig_user_id (single demo account) — join only if you need to compare a post date against account-level daily metrics.',
+  )
+
+  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('meta_spend', 'Total Meta Ads spend.', 'SUM(spend)', 'currency')
+  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('meta_cpl', 'Meta cost per lead: spend divided by leads. Always use this exact expression.', 'SUM(spend)/NULLIF(SUM(leads),0)', 'currency')
+  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('meta_ctr', 'Meta average click-through rate.', 'AVG(ctr)', 'number')
+  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('ig_engagement_rate', 'Instagram engagement rate (derived): total_interactions divided by reach. Always use this exact expression.', 'SUM(total_interactions)/NULLIF(SUM(reach),0)', 'number')
+  for (const [name, desc] of [['tiktok_ctr', 'TikTok CTR (derived)'], ['linkedin_ctr', 'LinkedIn CTR (derived)']]) {
+    db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run(name, `${desc}: clicks divided by impressions. Always use this exact expression.`, 'SUM(clicks)/NULLIF(SUM(impressions),0)', 'number')
+  }
+  db.prepare('INSERT INTO __bi_metrics (name, description, expression_sql, format) VALUES (?, ?, ?, ?)').run('x_engagement_rate', 'X engagement rate (derived): engagements divided by impressions. Always use this exact expression.', 'SUM(engagements)/NULLIF(SUM(impressions),0)', 'number')
+
+  const verifiedQuery = db.prepare('INSERT INTO __bi_verified_queries (question, sql, title, chart) VALUES (?, ?, ?, ?)')
+
+  // Meta — campaign/ad (8)
+  verifiedQuery.run('cpl by campaign on meta', 'SELECT campaign_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights GROUP BY campaign_name ORDER BY cpl DESC', 'CPL por campaña (Meta)', 'bar')
+  verifiedQuery.run('cpl by ad on meta', 'SELECT ad_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights GROUP BY ad_name ORDER BY cpl DESC', 'CPL por anuncio (Meta)', 'bar')
+  verifiedQuery.run('ads exceeding target cpl by 30 percent', "SELECT ad_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS target_cpl FROM meta_ad_insights GROUP BY ad_name HAVING cpl > AVG(target_cpl) * 1.3 ORDER BY cpl DESC", 'Anuncios que superan la meta de CPL en 30%', 'table')
+  verifiedQuery.run('total spend by campaign on meta', 'SELECT campaign_name, SUM(spend) AS spend FROM meta_ad_insights GROUP BY campaign_name ORDER BY spend DESC', 'Inversión total por campaña (Meta)', 'bar')
+  verifiedQuery.run('ctr over time by campaign on meta', 'SELECT date, campaign_name, AVG(ctr) AS ctr FROM meta_ad_insights GROUP BY date, campaign_name ORDER BY date', 'Evolución del CTR por campaña (Meta)', 'line')
+  verifiedQuery.run('average cpm by adset on meta', 'SELECT adset_name, AVG(cpm) AS cpm FROM meta_ad_insights GROUP BY adset_name ORDER BY cpm DESC', 'CPM promedio por conjunto de anuncios (Meta)', 'bar')
+  verifiedQuery.run('best conversion to lead ratio by campaign on meta', 'SELECT campaign_name, SUM(conversions) * 1.0 / NULLIF(SUM(leads),0) AS conversion_ratio FROM meta_ad_insights GROUP BY campaign_name ORDER BY conversion_ratio DESC', 'Mejor ratio conversiones/leads por campaña (Meta)', 'bar')
+  verifiedQuery.run('ads with spend and zero leads on meta', "SELECT ad_name, SUM(spend) AS spend, SUM(leads) AS leads FROM meta_ad_insights GROUP BY ad_name HAVING leads = 0 AND spend > 0 ORDER BY spend DESC", 'Anuncios con gasto y cero leads (Meta)', 'table')
+  verifiedQuery.run('conversion rate from leads to conversions by campaign on meta', 'SELECT campaign_name, SUM(conversions) * 1.0 / NULLIF(SUM(leads),0) AS conversion_rate FROM meta_ad_insights GROUP BY campaign_name ORDER BY conversion_rate DESC', 'Tasa de conversión leads→conversiones por campaña (Meta)', 'bar')
+  verifiedQuery.run('targeting configuration of an adset on meta', 'SELECT adset_name, age_min, age_max, genders_json, countries_json, interests_json FROM meta_adsets', 'Targeting configurado por conjunto de anuncios (Meta)', 'table')
+  verifiedQuery.run('spend by device platform on meta', 'SELECT device_platform, SUM(spend) AS spend FROM meta_platform_breakdown GROUP BY device_platform ORDER BY spend DESC', 'Inversión por dispositivo (Meta)', 'bar')
+  verifiedQuery.run('cpl by publisher platform on meta', 'SELECT publisher_platform, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_platform_breakdown GROUP BY publisher_platform ORDER BY cpl DESC', 'CPL por plataforma de publicación (Meta)', 'bar')
+
+  // Meta — age/gender audience (5)
+  verifiedQuery.run('age range with most leads on meta', "SELECT age, SUM(leads) AS leads FROM meta_audience_breakdown GROUP BY age ORDER BY leads DESC", 'Rango de edad que genera más leads (Meta, leads prorrateados por peso de impresiones del breakdown edad/género)', 'bar')
+  verifiedQuery.run('gender with best ctr on meta', 'SELECT gender, SUM(clicks) * 1.0 / NULLIF(SUM(impressions),0) AS ctr FROM meta_audience_breakdown GROUP BY gender ORDER BY ctr DESC', 'Género con mejor CTR (Meta)', 'bar')
+  verifiedQuery.run('impressions by age and gender on meta', 'SELECT age, gender, SUM(impressions) AS impressions FROM meta_audience_breakdown GROUP BY age, gender ORDER BY age', 'Impresiones por edad y género (Meta)', 'stacked-bar')
+  verifiedQuery.run('best ctr age gender combination on meta', 'SELECT age, gender, SUM(clicks) * 1.0 / NULLIF(SUM(impressions),0) AS ctr FROM meta_audience_breakdown GROUP BY age, gender ORDER BY ctr DESC', 'Mejor combinación edad+género por CTR (Meta)', 'table')
+  verifiedQuery.run('best leads age gender combination on meta', 'SELECT age, gender, SUM(leads) AS leads FROM meta_audience_breakdown GROUP BY age, gender ORDER BY leads DESC', 'Mejor combinación edad+género por leads (Meta)', 'table')
+  verifiedQuery.run('average frequency by campaign on meta', 'SELECT campaign_name, AVG(frequency) AS frequency FROM meta_ad_insights GROUP BY campaign_name ORDER BY frequency DESC', 'Frecuencia promedio por campaña (Meta)', 'bar')
+
+  // Meta — geography (6)
+  verifiedQuery.run('country with most leads on meta', 'SELECT country, SUM(leads) AS leads, SUM(reach) AS reach FROM meta_geo_breakdown GROUP BY country ORDER BY leads DESC', 'País que genera más leads y alcance (Meta)', 'bar')
+  verifiedQuery.run('cpl by country on meta', 'SELECT country, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_geo_breakdown GROUP BY country ORDER BY cpl DESC', 'CPL por país (Meta)', 'bar')
+  verifiedQuery.run('region with best reach on meta', 'SELECT region, country, SUM(reach) AS reach FROM meta_geo_breakdown GROUP BY region, country ORDER BY reach DESC', 'Región con mejor alcance (Meta)', 'horizontal-bar')
+  verifiedQuery.run('reach by campaign and country on meta', 'SELECT campaign_id, country, SUM(reach) AS reach FROM meta_geo_breakdown GROUP BY campaign_id, country ORDER BY reach DESC', 'Alcance único por campaña y país (Meta)', 'table')
+  verifiedQuery.run('top 5 countries by spend on meta', 'SELECT country, SUM(spend) AS spend FROM meta_geo_breakdown GROUP BY country ORDER BY spend DESC LIMIT 5', 'Top 5 países por inversión (Meta)', 'horizontal-bar')
+  verifiedQuery.run('top regions by spend on meta', 'SELECT region, country, SUM(spend) AS spend FROM meta_geo_breakdown GROUP BY region, country ORDER BY spend DESC LIMIT 10', 'Top regiones por inversión (Meta)', 'horizontal-bar')
+  verifiedQuery.run('top cities by spend on meta', 'SELECT city, country, SUM(spend) AS spend FROM meta_geo_breakdown GROUP BY city, country ORDER BY spend DESC LIMIT 10', 'Top ciudades por inversión (Meta)', 'horizontal-bar')
+
+  // Instagram — content (6)
+  verifiedQuery.run('engagement rate by media type on instagram', 'SELECT media_type, SUM(total_interactions) * 1.0 / NULLIF(SUM(reach),0) AS engagement_rate FROM instagram_media_insights GROUP BY media_type ORDER BY engagement_rate DESC', 'Tasa de engagement por tipo de publicación (Instagram)', 'bar')
+  verifiedQuery.run('top instagram media by reach', 'SELECT caption, reach FROM instagram_media_insights ORDER BY reach DESC LIMIT 10', 'Top publicaciones por alcance (Instagram)', 'horizontal-bar')
+  verifiedQuery.run('reach over time on instagram', 'SELECT date, reach FROM instagram_account_insights ORDER BY date', 'Alcance diario (Instagram)', 'line')
+  verifiedQuery.run('average comments by media type on instagram', 'SELECT media_type, AVG(comments) AS comments FROM instagram_media_insights GROUP BY media_type ORDER BY comments DESC', 'Promedio de comentarios por tipo de contenido (Instagram)', 'bar')
+  verifiedQuery.run('views vs saved on reels', "SELECT caption, views, saved FROM instagram_media_insights WHERE media_product_type = 'REELS' ORDER BY views DESC", 'Visualizaciones vs. guardados en reels (Instagram)', 'scatter')
+  verifiedQuery.run('top 5 instagram posts by saved', 'SELECT caption, saved FROM instagram_media_insights ORDER BY saved DESC LIMIT 5', 'Top 5 publicaciones por guardados (Instagram)', 'horizontal-bar')
+
+  // Instagram — audience (follower_demographics, one breakdown at a time)
+  verifiedQuery.run('country with most followers on instagram', "SELECT value AS country, followers FROM instagram_audience_demographics WHERE dimension = 'country' ORDER BY followers DESC", 'País con más seguidores (Instagram)', 'bar')
+  verifiedQuery.run('age range with most followers on instagram', "SELECT value AS age, followers FROM instagram_audience_demographics WHERE dimension = 'age' ORDER BY followers DESC", 'Rango de edad con más seguidores (Instagram)', 'bar')
+  verifiedQuery.run('gender breakdown of followers on instagram', "SELECT value AS gender, followers FROM instagram_audience_demographics WHERE dimension = 'gender' ORDER BY followers DESC", 'Género de los seguidores (Instagram)', 'pie')
+  verifiedQuery.run('city with most followers on instagram', "SELECT value AS city, followers FROM instagram_audience_demographics WHERE dimension = 'city' ORDER BY followers DESC", 'Ciudad con más seguidores (Instagram)', 'horizontal-bar')
+  verifiedQuery.run('total profile links taps on instagram', 'SELECT SUM(profile_links_taps) AS profile_links_taps FROM instagram_account_insights', 'Toques en enlaces del perfil en el periodo (Instagram)', 'kpi')
+  verifiedQuery.run('reach of video vs image posts on instagram', "SELECT media_type, AVG(reach) AS reach FROM instagram_media_insights WHERE media_type IN ('VIDEO','IMAGE') GROUP BY media_type", 'Alcance promedio: video vs. imagen (Instagram)', 'bar')
+
   return db
+}
+
+// ponytail: el demo se siembra una vez a .data/bi.sqlite y se reabre read-only; se resiembra si cambia el día
+// (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
+const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
+const today = () => new Date().toISOString().slice(0, 10)
+
+function seededIsFresh(path) {
+  if (!existsSync(path)) return false
+  const db = new DatabaseSync(path, { readOnly: true })
+  try {
+    return db.prepare("SELECT value FROM __seed WHERE key = 'date'").get()?.value === today()
+  } catch {
+    return false
+  } finally {
+    db.close()
+  }
+}
+
+export function seedDatabase(path = seededPath) {
+  const mem = createDemoDatabase()
+  const tmp = `${path}.${process.pid}.tmp`
+  try {
+    mem.exec('CREATE TABLE __seed (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    mem.prepare("INSERT INTO __seed VALUES ('date', ?)").run(today())
+    mkdirSync(dirname(path), { recursive: true })
+    rmSync(tmp, { force: true })
+    mem.exec(`VACUUM INTO '${tmp.replaceAll("'", "''")}'`)
+    renameSync(tmp, path)
+  } finally {
+    mem.close()
+    rmSync(tmp, { force: true })
+  }
+  return path
 }
 
 export function openDatabase() {
   const path = process.env.BI_SQLITE_PATH
   if (path && existsSync(path)) return new DatabaseSync(path, { readOnly: true })
-  return createDemoDatabase()
+  if (!seededIsFresh(seededPath)) seedDatabase(seededPath)
+  return new DatabaseSync(seededPath, { readOnly: true })
 }
 
 export function validateSql(sql) {
@@ -247,7 +616,7 @@ export function validateSql(sql) {
 export function getSchema() {
   const db = openDatabase()
   try {
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__bi_%' AND name != 'interest_targeting' ORDER BY name").all()
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__bi_%' AND name <> '__seed' ORDER BY name").all()
     return tables.map(({ name }) => ({
       name,
       columns: db.prepare(`PRAGMA table_info("${name.replaceAll('"', '""')}")`).all().map((column) => ({ name: column.name, type: column.type, nullable: !column.notnull })),
@@ -268,7 +637,7 @@ export function searchBiCatalog(query, limit = 10) {
   try {
     const tableMatches = terms.map(() => `(lower(t.name || ' ' || t.description || ' ' || t.domain) LIKE ? OR lower(c.column_name || ' ' || c.description || ' ' || c.synonyms) LIKE ?)`).join(' OR ')
     const tableParams = terms.flatMap((term) => [`%${term}%`, `%${term}%`])
-    const matches = db.prepare(`SELECT DISTINCT t.name FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE ${tableMatches} LIMIT ?`).all(...tableParams, limit).map(({ name }) => name)
+    const matches = db.prepare(`SELECT DISTINCT t.name FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE (${tableMatches})${domainFilter('t.domain')} LIMIT ?`).all(...tableParams, ...(allowedDomains ?? []), limit).map(({ name }) => name)
     if (!matches.length) return { tables: [], relationships: [], metrics: [], verifiedQueries: [] }
     const placeholders = matches.map(() => '?').join(', ')
     const tables = db.prepare(`SELECT t.name, t.description, t.domain, json_group_array(json_object('name', c.column_name, 'description', c.description, 'type', c.business_type, 'role', c.role, 'synonyms', c.synonyms)) AS columns FROM __bi_tables t LEFT JOIN __bi_columns c ON c.table_name = t.name WHERE t.name IN (${placeholders}) GROUP BY t.name ORDER BY t.name`).all(...matches).map((table) => ({ ...table, columns: JSON.parse(table.columns).filter((column) => column.name !== null) }))
@@ -296,7 +665,7 @@ export function getMetricDefinitions(names = []) {
 function documentedTables() {
   const db = openDatabase()
   try {
-    return new Set(db.prepare('SELECT name FROM __bi_tables').all().map(({ name }) => name))
+    return new Set(db.prepare(`SELECT name FROM __bi_tables WHERE 1 = 1${domainFilter('domain')}`).all(...(allowedDomains ?? [])).map(({ name }) => name))
   } finally {
     db.close()
   }
@@ -326,45 +695,43 @@ export function queryDatabase(sql) {
   }
 }
 
-const filterColumns = { zone: 'zone_name', city: 'city_name', program: 'program_name', channel: 'channel' }
-
-function buildWhere(filters = {}) {
+function buildMetaWhere(filters = {}) {
   const clauses = []
   const params = []
-  for (const [key, column] of Object.entries(filterColumns)) {
-    const value = filters?.[key]
-    if (value) { clauses.push(`${column} = ?`); params.push(value) }
-  }
-  return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params }
+  if (filters?.campaignName) { clauses.push('campaign_name = ?'); params.push(filters.campaignName) }
+  if (filters?.adsetName) { clauses.push('adset_name = ?'); params.push(filters.adsetName) }
+  if (filters?.adName) { clauses.push('ad_name = ?'); params.push(filters.adName) }
+  if (!clauses.length) return { where: '', params: [] }
+  return { where: `WHERE ${clauses.join(' AND ')}`, params }
 }
 
-export function getFilterOptions() {
+export function getMetaFilterOptions() {
   const db = openDatabase()
   try {
-    const pick = (column) => db.prepare(`SELECT DISTINCT ${column} AS value FROM campaigns ORDER BY ${column}`).all().map((row) => row.value)
-    return { zones: pick('zone_name'), cities: pick('city_name'), programs: pick('program_name'), channels: pick('channel') }
+    const combos = db.prepare('SELECT DISTINCT campaign_name AS campaignName, adset_name AS adsetName, ad_name AS adName, ad_id AS adId FROM meta_ad_insights ORDER BY campaign_name, adset_name, ad_name').all()
+    return {
+      campaigns: [...new Set(combos.map((c) => c.campaignName))],
+      combos,
+    }
   } finally {
     db.close()
   }
 }
 
-export function getDashboardData(filters = {}) {
+export function getMetaOverview(filters = {}) {
   const db = openDatabase()
   try {
-    const { where, params } = buildWhere(filters)
+    const { where, params } = buildMetaWhere(filters)
     const kpis = db.prepare(`
       SELECT SUM(spend) AS totalSpend, SUM(leads) AS totalLeads, SUM(spend)/NULLIF(SUM(leads),0) AS cpl,
-             AVG(target_cpl) AS targetCpl, SUM(conversions) AS conversions
-      FROM campaigns ${where}
+             AVG(target_cpl) AS targetCpl, SUM(conversions) AS conversions,
+             CAST(SUM(clicks) AS REAL) * 100 / NULLIF(SUM(impressions),0) AS ctr
+      FROM meta_ad_insights ${where}
     `).get(...params)
     const timeseries = db.prepare(`
-      SELECT date, channel, SUM(spend) AS spend, SUM(conversions) AS conversions
-      FROM campaigns ${where} GROUP BY date, channel ORDER BY date
-    `).all(...params)
-    const adTable = db.prepare(`
-      SELECT ad_name AS adName, adset_name AS adsetName, channel, SUM(spend) AS spend, SUM(leads) AS leads,
-             SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS targetCpl
-      FROM campaigns ${where} GROUP BY ad_name, adset_name, channel ORDER BY cpl DESC
+      SELECT date, campaign_name AS campaignName, SUM(spend) AS spend, SUM(conversions) AS conversions,
+             CAST(SUM(impressions) AS REAL) / NULLIF(SUM(reach),0) AS frequency, SUM(spend) / NULLIF(SUM(clicks),0) AS cpc
+      FROM meta_ad_insights ${where} GROUP BY date, campaign_name ORDER BY date
     `).all(...params)
     return {
       kpis: {
@@ -373,24 +740,30 @@ export function getDashboardData(filters = {}) {
         cpl: kpis.cpl || 0,
         targetCpl: kpis.targetCpl || 0,
         conversions: kpis.conversions || 0,
+        ctr: kpis.ctr || 0,
       },
       timeseries,
-      adTable: adTable.map((row) => ({ ...row, alert: row.cpl > row.targetCpl * 1.3 })),
     }
   } finally {
     db.close()
   }
 }
 
-export function getCreativeRanking(filters = {}) {
+export function getMetaCreativeRanking(filters = {}) {
   const db = openDatabase()
   try {
-    const { where, params } = buildWhere(filters)
+    const { where, params } = buildMetaWhere(filters)
     const rows = db.prepare(`
-      SELECT ad_name AS adName, adset_name AS adsetName, channel,
+      SELECT ad_id AS adId, ad_name AS adName, adset_name AS adsetName, campaign_name AS campaignName,
              SUM(spend) AS spend, SUM(impressions) AS impressions, SUM(clicks) AS clicks, SUM(leads) AS leads,
-             SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS targetCpl
-      FROM campaigns ${where} GROUP BY ad_name, adset_name, channel ORDER BY spend DESC
+             SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS targetCpl,
+             CAST(SUM(clicks) AS REAL) * 100 / NULLIF(SUM(impressions),0) AS ctr,
+             SUM(spend) * 1000 / NULLIF(SUM(impressions),0) AS cpm,
+             CAST(SUM(impressions) AS REAL) / NULLIF(SUM(reach),0) AS frequency,
+             SUM(spend) / NULLIF(SUM(clicks),0) AS cpc, SUM(video_views) AS videoViews, SUM(post_engagement) AS postEngagement,
+             SUM(inline_link_clicks) AS inlineLinkClicks, SUM(conversations_started) AS conversationsStarted,
+             SUM(first_replies) AS firstReplies, SUM(conversations_replied) AS conversationsReplied
+      FROM meta_ad_insights ${where} GROUP BY ad_id ORDER BY spend DESC
     `).all(...params)
     return rows.map((row) => ({ ...row, alert: row.cpl > row.targetCpl * 1.3 }))
   } finally {
@@ -398,65 +771,306 @@ export function getCreativeRanking(filters = {}) {
   }
 }
 
-export function getAudienceBreakdown(filters = {}) {
+function joinWhere(where, alias = 'c') {
+  return where ? where.replace('campaign_name', `${alias}.campaign_name`).replace('adset_name', `${alias}.adset_name`).replace('ad_name', `${alias}.ad_name`) : ''
+}
+
+export function getMetaAudienceBreakdown(filters = {}) {
   const db = openDatabase()
   try {
-    const { where, params } = buildWhere(filters)
+    const { where, params } = buildMetaWhere(filters)
     return db.prepare(`
-      SELECT ab.gender AS gender, ab.age_range AS ageRange,
-             SUM(ab.impressions) AS impressions, SUM(ab.clicks) AS clicks, SUM(ab.leads) AS leads
-      FROM audience_breakdown ab
-      JOIN (SELECT DISTINCT campaign_id, channel, zone_name, city_name, program_name FROM campaigns) c
-        ON c.campaign_id = ab.campaign_id
-      ${where.replace(/\b(zone_name|city_name|program_name|channel)\b/g, 'c.$1')}
-      GROUP BY ab.gender, ab.age_range ORDER BY ab.gender, ab.age_range
+      SELECT ab.age AS age, ab.gender AS gender,
+             SUM(ab.impressions) AS impressions, SUM(ab.clicks) AS clicks, SUM(ab.reach) AS reach, SUM(ab.leads) AS leads
+      FROM meta_audience_breakdown ab
+      JOIN (SELECT DISTINCT ad_id, campaign_name, adset_name, ad_name FROM meta_ad_insights) c ON c.ad_id = ab.ad_id
+      ${joinWhere(where)}
+      GROUP BY ab.age, ab.gender ORDER BY ab.age, ab.gender
     `).all(...params)
   } finally {
     db.close()
   }
 }
 
-export function getFunnelData(filters = {}) {
+export function getMetaGeoBreakdown(filters = {}) {
   const db = openDatabase()
   try {
-    const { where, params } = buildWhere(filters)
+    const { where, params } = buildMetaWhere(filters)
     return db.prepare(`
-      SELECT program_name AS programName, channel,
-             SUM(leads) AS leads, SUM(conversions) AS conversions,
-             SUM(spend)/NULLIF(SUM(conversions),0) AS costPerConversion
-      FROM campaigns ${where} GROUP BY program_name, channel ORDER BY leads DESC
+      SELECT gb.country AS country, gb.region AS region, gb.city AS city,
+             SUM(gb.spend) AS spend, SUM(gb.leads) AS leads, SUM(gb.reach) AS reach
+      FROM meta_geo_breakdown gb
+      JOIN (SELECT DISTINCT ad_id, campaign_name, adset_name, ad_name FROM meta_ad_insights) c ON c.ad_id = gb.ad_id
+      ${joinWhere(where)}
+      GROUP BY gb.country, gb.region, gb.city ORDER BY spend DESC
     `).all(...params)
   } finally {
     db.close()
   }
 }
 
-export function getAdvancedData(filters = {}) {
+export function getMetaPlatformBreakdown(filters = {}) {
   const db = openDatabase()
   try {
-    const { where, params } = buildWhere(filters)
-    const bounds = db.prepare(`SELECT MIN(date) AS minDate, MAX(date) AS maxDate FROM campaigns ${where}`).get(...params)
+    const { where, params } = buildMetaWhere(filters)
+    return db.prepare(`
+      SELECT pb.device_platform AS devicePlatform, pb.publisher_platform AS publisherPlatform,
+             SUM(pb.spend) AS spend, SUM(pb.leads) AS leads, SUM(pb.impressions) AS impressions, SUM(pb.clicks) AS clicks
+      FROM meta_platform_breakdown pb
+      JOIN (SELECT DISTINCT ad_id, campaign_name, adset_name, ad_name FROM meta_ad_insights) c ON c.ad_id = pb.ad_id
+      ${joinWhere(where)}
+      GROUP BY pb.device_platform, pb.publisher_platform ORDER BY spend DESC
+    `).all(...params)
+  } finally {
+    db.close()
+  }
+}
+
+export function getMetaOptimizationPerformance(filters = {}) {
+  const db = openDatabase()
+  try {
+    const { where, params } = buildMetaWhere(filters)
+    const prefixedWhere = joinWhere(where, 'i')
+    return db.prepare(`
+      SELECT ms.optimization_goal AS optimizationGoal, ms.billing_event AS billingEvent,
+             SUM(i.spend) AS spend, SUM(i.leads) AS leads, SUM(i.conversions) AS conversions,
+             SUM(i.spend)/NULLIF(SUM(i.leads),0) AS cpl, CAST(SUM(i.conversions) AS REAL)/NULLIF(SUM(i.leads),0) AS conversionRate
+      FROM meta_ad_insights i
+      JOIN meta_adsets ms ON ms.adset_id = i.adset_id
+      ${prefixedWhere}
+      GROUP BY ms.optimization_goal, ms.billing_event ORDER BY spend DESC
+    `).all(...params)
+  } finally {
+    db.close()
+  }
+}
+
+function clamp01(value) {
+  return Math.max(0, Math.min(1, value))
+}
+
+export function getMetaCommercial(filters = {}) {
+  const db = openDatabase()
+  try {
+    const { where, params } = buildMetaWhere(filters)
+    const rows = db.prepare(`
+      SELECT campaign_name AS campaignName,
+             SUM(impressions) AS impressions, SUM(clicks) AS clicks, SUM(spend) AS spend,
+             SUM(leads) AS leads, SUM(conversions) AS conversions, AVG(target_cpl) AS targetCpl,
+             SUM(conversations_started) AS conversationsStarted, SUM(first_replies) AS firstReplies, SUM(conversations_replied) AS conversationsReplied
+      FROM meta_ad_insights ${where} GROUP BY campaign_name ORDER BY spend DESC
+    `).all(...params)
+    const scored = rows.map((row) => {
+      const cpl = row.leads > 0 ? row.spend / row.leads : 0
+      const conversionRate = row.leads > 0 ? row.conversions / row.leads : 0
+      const normCost = clamp01((row.targetCpl * 2 - cpl) / (row.targetCpl * 2 - row.targetCpl * 0.5))
+      const normConvRate = clamp01(conversionRate / 0.3)
+      const normVolume = clamp01(Math.sqrt(row.leads) / Math.sqrt(500))
+      const score = Math.round((0.4 * normCost + 0.35 * normConvRate + 0.25 * normVolume) * 100)
+      const action = score >= 70 ? 'escalar' : score >= 45 ? 'optimizar' : 'pausar'
+      const confidence = row.leads >= 200 && row.spend >= 2000 ? 'alta' : row.leads >= 50 && row.spend >= 500 ? 'media' : 'baja'
+      return { ...row, cpl, conversionRate, score, action, confidence }
+    })
+    const totals = rows.reduce((acc, row) => ({
+      spend: acc.spend + row.spend, leads: acc.leads + row.leads, conversions: acc.conversions + row.conversions,
+      conversationsStarted: acc.conversationsStarted + row.conversationsStarted, firstReplies: acc.firstReplies + row.firstReplies, conversationsReplied: acc.conversationsReplied + row.conversationsReplied,
+    }), { spend: 0, leads: 0, conversions: 0, conversationsStarted: 0, firstReplies: 0, conversationsReplied: 0 })
+    const funnel = rows.reduce((acc, row) => ({ impressions: acc.impressions + row.impressions, clicks: acc.clicks + row.clicks, leads: acc.leads + row.leads, conversions: acc.conversions + row.conversions }), { impressions: 0, clicks: 0, leads: 0, conversions: 0 })
+    return {
+      kpis: {
+        totalLeads: totals.leads,
+        totalSpend: totals.spend,
+        cpl: totals.leads > 0 ? totals.spend / totals.leads : 0,
+        conversionRate: totals.leads > 0 ? totals.conversions / totals.leads : 0,
+        conversationsStarted: totals.conversationsStarted,
+        firstReplies: totals.firstReplies,
+        conversationsReplied: totals.conversationsReplied,
+      },
+      campaigns: scored,
+      funnel: [
+        { stage: 'Impresiones', value: funnel.impressions },
+        { stage: 'Clics', value: funnel.clicks },
+        { stage: 'Leads', value: funnel.leads },
+        { stage: 'Conversiones', value: funnel.conversions },
+      ],
+    }
+  } finally {
+    db.close()
+  }
+}
+
+export function getMetaAdTargeting(adId) {
+  if (!adId) return null
+  const db = openDatabase()
+  try {
+    const adset = db.prepare('SELECT adset_id AS adsetId FROM meta_ad_insights WHERE ad_id = ? LIMIT 1').get(adId)
+    if (!adset) return null
+    const row = db.prepare('SELECT age_min AS ageMin, age_max AS ageMax, genders_json AS gendersJson, countries_json AS countriesJson, interests_json AS interestsJson, targeting_json AS targetingJson, optimization_goal AS optimizationGoal, billing_event AS billingEvent, attribution_spec_json AS attributionSpecJson FROM meta_adsets WHERE adset_id = ?').get(adset.adsetId)
+    if (!row) return null
+    return {
+      ageMin: row.ageMin,
+      ageMax: row.ageMax,
+      genders: JSON.parse(row.gendersJson),
+      countries: JSON.parse(row.countriesJson),
+      interests: JSON.parse(row.interestsJson),
+      optimizationGoal: row.optimizationGoal,
+      billingEvent: row.billingEvent,
+      attributionSpec: JSON.parse(row.attributionSpecJson),
+      raw: JSON.parse(row.targetingJson),
+    }
+  } finally {
+    db.close()
+  }
+}
+
+export function getMetaAdAudienceBreakdown(adId) {
+  if (!adId) return []
+  const db = openDatabase()
+  try {
+    return db.prepare('SELECT age, gender, SUM(impressions) AS impressions, SUM(clicks) AS clicks, SUM(reach) AS reach, SUM(leads) AS leads FROM meta_audience_breakdown WHERE ad_id = ? GROUP BY age, gender ORDER BY age, gender').all(adId)
+  } finally {
+    db.close()
+  }
+}
+
+export function getMetaAdTimeseries(adId) {
+  if (!adId) return []
+  const db = openDatabase()
+  try {
+    return db.prepare(`
+      SELECT date, spend, impressions, clicks, leads, conversions, frequency, cpc,
+             video_views AS videoViews, post_engagement AS postEngagement, inline_link_clicks AS inlineLinkClicks
+      FROM meta_ad_insights WHERE ad_id = ? ORDER BY date
+    `).all(adId)
+  } finally {
+    db.close()
+  }
+}
+
+export function getMetaAdGeoBreakdown(adId) {
+  if (!adId) return []
+  const db = openDatabase()
+  try {
+    return db.prepare('SELECT country, city, SUM(spend) AS spend, SUM(leads) AS leads, SUM(reach) AS reach FROM meta_geo_breakdown WHERE ad_id = ? GROUP BY country, city ORDER BY spend DESC').all(adId)
+  } finally {
+    db.close()
+  }
+}
+
+export function getMetaAdPlatformBreakdown(adId) {
+  if (!adId) return []
+  const db = openDatabase()
+  try {
+    return db.prepare(`
+      SELECT device_platform AS devicePlatform, publisher_platform AS publisherPlatform,
+             SUM(spend) AS spend, SUM(leads) AS leads, SUM(impressions) AS impressions, SUM(clicks) AS clicks
+      FROM meta_platform_breakdown WHERE ad_id = ? GROUP BY device_platform, publisher_platform ORDER BY spend DESC
+    `).all(adId)
+  } finally {
+    db.close()
+  }
+}
+
+export function getMetaPeriodComparison(filters = {}) {
+  const db = openDatabase()
+  try {
+    const { where, params } = buildMetaWhere(filters)
+    const bounds = db.prepare(`SELECT MIN(date) AS minDate, MAX(date) AS maxDate FROM meta_ad_insights ${where}`).get(...params)
     const midpoint = bounds.minDate && bounds.maxDate
       ? new Date((new Date(bounds.minDate).getTime() + new Date(bounds.maxDate).getTime()) / 2).toISOString().slice(0, 10)
       : null
-    const periodClause = where ? `${where} AND date < ?` : 'WHERE date < ?'
-    const periodClause2 = where ? `${where} AND date >= ?` : 'WHERE date >= ?'
-    const previous = midpoint ? db.prepare(`
+    if (!midpoint) return { midpoint: null, previous: null, current: null }
+    const periodClausePrev = where ? `${where} AND date < ?` : 'WHERE date < ?'
+    const periodClauseCurr = where ? `${where} AND date >= ?` : 'WHERE date >= ?'
+    const previous = db.prepare(`
       SELECT SUM(spend) AS spend, SUM(leads) AS leads, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, SUM(conversions) AS conversions
-      FROM campaigns ${periodClause}
-    `).get(...params, midpoint) : null
-    const current = midpoint ? db.prepare(`
+      FROM meta_ad_insights ${periodClausePrev}
+    `).get(...params, midpoint)
+    const current = db.prepare(`
       SELECT SUM(spend) AS spend, SUM(leads) AS leads, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, SUM(conversions) AS conversions
-      FROM campaigns ${periodClause2}
-    `).get(...params, midpoint) : null
-    const programFilter = filters.program ? 'WHERE program_name = ?' : ''
-    const interestRows = db.prepare(`
-      SELECT program_name AS programName, interest, share FROM interest_targeting ${programFilter} ORDER BY program_name, share DESC
-    `).all(...(filters.program ? [filters.program] : []))
-    return {
-      periodComparison: { midpoint, previous: previous || null, current: current || null },
-      targeting: interestRows,
+      FROM meta_ad_insights ${periodClauseCurr}
+    `).get(...params, midpoint)
+    return { midpoint, previous: previous?.spend ? previous : null, current: current?.spend ? current : null }
+  } finally {
+    db.close()
+  }
+}
+
+const LEVEL_GROUP_COLUMNS = {
+  campaign: ['campaign_name'],
+  adset: ['campaign_name', 'adset_name'],
+  ad: ['campaign_name', 'adset_name', 'ad_name'],
+}
+
+export function getMetaExportRows({ level = 'campaign', fields, breakdown = 'none', since, until, campaignName, adsetName, adName }) {
+  if (!LEVEL_GROUP_COLUMNS[level]) throw new Error(`Nivel de exportación desconocido: ${level}`)
+  const fieldDefs = fields.map((key) => {
+    const def = EXPORT_FIELD_BY_KEY[key]
+    if (!def) throw new Error(`Campo de exportación desconocido: ${key}`)
+    return def
+  })
+
+  const allowed = BREAKDOWN_FIELDS[breakdown]
+  const missing = allowed && fieldDefs.filter((f) => !allowed.includes(f.key))
+  if (missing?.length) throw new Error(`El desglose elegido no incluye: ${missing.map((f) => f.label).join(', ')}.`)
+
+  const db = openDatabase()
+  try {
+    const groupCols = [...LEVEL_GROUP_COLUMNS[level]]
+    const selectCols = [...groupCols]
+    const params = []
+    let from = 'meta_ad_insights i'
+    const where = ['i.date BETWEEN ? AND ?']
+    params.push(since, until)
+    if (campaignName) {
+      where.push('i.campaign_name = ?')
+      params.push(campaignName)
     }
+    if (adsetName) {
+      where.push('i.adset_name = ?')
+      params.push(adsetName)
+    }
+    if (adName) {
+      where.push('i.ad_name = ?')
+      params.push(adName)
+    }
+
+    if (breakdown === 'age_gender') {
+      from = 'meta_ad_insights i JOIN meta_audience_breakdown b ON i.date = b.date AND i.ad_id = b.ad_id'
+      groupCols.push('b.age', 'b.gender')
+      selectCols.push('b.age AS age', 'b.gender AS gender')
+    } else if (breakdown === 'country') {
+      from = 'meta_ad_insights i JOIN meta_geo_breakdown g ON i.date = g.date AND i.ad_id = g.ad_id'
+      groupCols.push('g.country')
+      selectCols.push('g.country AS country')
+    } else if (breakdown === 'platform') {
+      from = 'meta_ad_insights i JOIN meta_platform_breakdown p ON i.date = p.date AND i.ad_id = p.ad_id'
+      groupCols.push('p.device_platform', 'p.publisher_platform')
+      selectCols.push('p.device_platform AS device_platform', 'p.publisher_platform AS publisher_platform')
+    }
+
+    const breakdownAlias = { age_gender: 'b', country: 'g', platform: 'p' }[breakdown]
+    const groupByClause = groupCols.map((c) => (c.includes('.') ? c : `i.${c}`)).join(', ')
+    const selectClause = [
+      ...selectCols.map((c) => (c.includes(' AS ') || c.includes('.') ? c : `i.${c} AS ${c}`)),
+      // Con desglose las métricas salen de la tabla del desglose (alias b); si no, del anuncio (alias i).
+      ...fieldDefs.map((f) => `${f.agg}(${breakdownAlias ? `${breakdownAlias}.` : 'i.'}${f.column}) AS ${f.key}`),
+    ].join(', ')
+
+    const rows = db.prepare(`
+      SELECT ${selectClause}
+      FROM ${from}
+      WHERE ${where.join(' AND ')}
+      GROUP BY ${groupByClause}
+      ORDER BY ${groupByClause}
+    `).all(...params)
+
+    const headers = [
+      ...LEVEL_GROUP_COLUMNS[level],
+      ...(breakdown === 'age_gender' ? ['age', 'gender'] : breakdown === 'country' ? ['country'] : breakdown === 'platform' ? ['device_platform', 'publisher_platform'] : []),
+      ...fieldDefs.map((f) => f.key),
+    ]
+    return { headers, rows }
   } finally {
     db.close()
   }
