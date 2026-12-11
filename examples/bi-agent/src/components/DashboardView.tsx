@@ -73,6 +73,8 @@ export default function DashboardView({ query, red, match }: { query: string; re
   const filter = match && match in MATCH ? match : undefined
   const rows = data.campaigns.filter((c) => (!filter || c.match === filter) && c.name.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))
   const { coverage } = data
+  // Sin ningún lead CRM no hay cruce: «—», no un cero que parezca mal resultado.
+  const shown = (key: keyof Totals) => (!coverage.leadsTotal && (key === 'crmLeads' || key === 'enrolled') ? null : data.totals[key])
   const name = (c: Campaign) => <button type="button" className="text-left font-medium underline-offset-2 hover:underline" onClick={() => setOpen(c.name)}>{c.name}</button>
   const selected = data.campaigns.find((c) => c.name === open)
 
@@ -83,8 +85,8 @@ export default function DashboardView({ query, red, match }: { query: string; re
           <Card key={key}>
             <CardHeader>
               <CardDescription>{label}</CardDescription>
-              <CardTitle className="text-xl tabular-nums sm:text-2xl">{show(data.totals[key])}</CardTitle>
-              <p className="text-muted-foreground text-xs">{change(data.totals[key], data.previousTotals[key])}</p>
+              <CardTitle className="text-xl tabular-nums sm:text-2xl">{show(shown(key))}</CardTitle>
+              <p className="text-muted-foreground text-xs">{change(shown(key), data.previousTotals[key])}</p>
             </CardHeader>
           </Card>
         ))}

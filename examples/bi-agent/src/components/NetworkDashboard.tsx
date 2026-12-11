@@ -1,6 +1,6 @@
 // Paneles propios de una red (video de X, geografía de LinkedIn) para el periodo común.
 import { useMemo } from 'react'
-import { buildBarOption, buildFunnelOption, buildHorizontalBarOption } from '../lib/echarts-options.mjs'
+import { buildFunnelOption, buildHorizontalBarOption } from '../lib/echarts-options.mjs'
 import { Panel } from './ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -23,7 +23,9 @@ const cell = (column: string, v: string | number) => (typeof v !== 'number' ? v 
 function option(p: PanelDef) {
   const x = label(p.xKey ?? 'name'), y = (p.yKeys ?? []).map(label)
   const rows = p.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [label(k), v])) as Row)
-  return p.chart === 'funnel' ? buildFunnelOption(rows, x, y) : p.chart === 'hbar' ? buildHorizontalBarOption(rows, x, y) : buildBarOption(rows, x, y)
+  if (p.chart === 'funnel') return buildFunnelOption(rows, x, y)
+  // Siempre horizontales: en móvil los nombres largos no caben bajo barras verticales.
+  return { ...buildHorizontalBarOption(rows, x, y), xAxis: { type: 'value', splitNumber: 2, axisLabel: { hideOverlap: true } } }
 }
 
 function NetworkPanel({ p }: { p: PanelDef }) {
