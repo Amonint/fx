@@ -1,3 +1,5 @@
+import { count, money as formatMoney, percent } from './format.mjs'
+
 export const corporatePalette = ['#d91480', '#56048c', '#150140', '#f2b441', '#e86e53', '#64748b']
 
 // ponytail: category axes with many points (daily timeseries) need interval/rotation or labels overlap into an unreadable smear.
@@ -151,7 +153,7 @@ export function buildOption(report) {
 }
 
 // ---- Gráficos curados por pregunta de negocio ----
-const money = (v) => `$${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+const money = (v) => formatMoney(Number(v || 0), 0)
 const OK = '#2f9e6b'
 const BAD = '#d6453d'
 const WARN = '#f2b441'
@@ -211,7 +213,7 @@ export function buildFunnelRateOption(rows, title = '') {
       type: 'funnel', left: '10%', width: '80%', sort: 'none', minSize: '12%', gap: 4,
       label: { formatter: ({ name, value, dataIndex }) => {
         const prev = rows[dataIndex - 1]?.value
-        return `${name}: ${Number(value).toLocaleString()}${prev ? ` (${((value / prev) * 100).toFixed(1)}%)` : ''}`
+        return `${name}: ${count(value)}${prev ? ` (${percent(value, prev)})` : ''}`
       } },
       data: rows.map((r) => ({ name: String(r.stage), value: r.value })),
     }],
@@ -240,7 +242,7 @@ export function buildQuadrantScatterOption(rows, title = '') {
 }
 
 // Pirámide: hombres a la izquierda, mujeres a la derecha, por rango de edad.
-export function buildPyramidOption(rows, title = '', fmt = (v) => Number(v).toLocaleString()) {
+export function buildPyramidOption(rows, title = '', fmt = count) {
   return {
     ...base(title),
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => fmt(Math.abs(v)) },

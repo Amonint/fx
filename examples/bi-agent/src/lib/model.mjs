@@ -1,0 +1,59 @@
+// Modelo común de la interfaz: redes, áreas, rutas y quién ve qué. Sin dependencias del servidor ni de React.
+import { DEFAULT_PERIOD } from './period.mjs'
+
+export const NETWORK_NAMES = { meta: 'Meta Ads', instagram: 'Instagram', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
+
+export const AREAS = [
+  { id: 'panel', label: 'Panel' }, { id: 'campanas', label: 'Campañas' }, { id: 'admisiones', label: 'Admisiones' },
+  { id: 'asistente', label: 'Asistente' }, { id: 'datos', label: 'Datos' }, { id: 'ajustes', label: 'Ajustes' },
+]
+
+// Rutas anteriores a las cinco áreas: [área, sección, subsección]. Lo que sigue a la ruta antigua se conserva.
+const LEGACY = {
+  inicio: ['panel'], informe: ['panel', 'informe'], alertas: ['panel', 'alertas'], comparativa: ['campanas'], reportes: ['campanas'],
+  crm: ['admisiones'], agente: ['asistente'], conexiones: ['datos', 'fuentes'], sincronizacion: ['datos', 'fuentes'],
+  exportar: ['datos', 'exportar'], integraciones: ['datos', 'exportar', 'integraciones'], envios: ['datos', 'envios'],
+  configuracion: ['ajustes'], 'agente-config': ['ajustes', 'agente'], memorias: ['ajustes', 'memorias'], usuarios: ['ajustes', 'usuarios'],
+}
+
+const split = (hash) => {
+  const [path, search = ''] = hash.replace(/^#\/?/, '').split('?')
+  return { parts: path.split('/').filter(Boolean), params: new URLSearchParams(search) }
+}
+
+// Devuelve el hash definitivo. `keep` es el último periodo visto: se añade a los enlaces que no lo traen.
+export function canonicalHash(hash, keep = {}) {
+  const { parts, params } = split(hash)
+  let [area = 'panel', ...rest] = parts
+  if (area === 'reportes') {
+    if (NETWORK_NAMES[rest[0]]) params.set('red', rest[0])
+    rest = []
+  }
+  if (area === 'conexiones') rest = []
+  if (area === 'configuracion' && rest[0] === 'conexiones') [area, rest] = ['conexiones', []]
+  if (Object.hasOwn(LEGACY, area)) [area, ...rest] = [...LEGACY[area], ...rest]
+  if (!AREAS.some((a) => a.id === area)) [area, rest] = ['panel', []]
+  if (!params.has('periodo') && keep.periodo) for (const key of ['periodo', 'since', 'until']) if (keep[key]) params.set(key, keep[key])
+  const search = params.toString().replaceAll('%2C', ',')
+  return `#/${[area, ...rest].join('/')}${search ? `?${search}` : ''}`
+}
+
+// Espera un hash ya canónico.
+export function parseHash(hash) {
+  const { parts: [area = 'panel', section, sub], params } = split(hash)
+  return { area, section, sub, query: Object.fromEntries(params) }
+}
+
+// Consulta de periodo para /api/overview y para enlaces que lo conserven.
+export function periodQuery({ periodo = DEFAULT_PERIOD, since, until } = {}) {
+  return `?${new URLSearchParams(periodo === 'custom' ? { periodo, since: since ?? '', until: until ?? '' } : { periodo })}`
+}
+
+// El servidor es quien niega los datos; esto solo evita mostrar pantallas que no cargarían.
+export function blockedReason(user, { area, section, sub, query }) {
+  if (user?.role !== 'viewer') return false
+  const admin = (area === 'datos' && (!section || section === 'fuentes' || section === 'envios' || sub === 'integraciones'))
+    || (area === 'ajustes' && (section === 'agente' || section === 'usuarios'))
+  if (admin) return 'Esta sección es solo para administradores.'
+  return area === 'campanas' && NETWORK_NAMES[query.red] !== undefined && !user.scopes.some((s) => s.network === query.red) && 'No tienes permiso para ver esta red.'
+}

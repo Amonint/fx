@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { buildAreaOption, buildBarOption, buildDualAxisLineOption, buildFunnelOption, buildHorizontalBarOption } from '../lib/echarts-options.mjs'
-import { Panel } from './DashboardView'
+import { Panel } from './ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'

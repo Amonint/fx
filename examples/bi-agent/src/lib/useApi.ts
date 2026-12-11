@@ -15,7 +15,5 @@ export function useApi<T>(url: string) {
   return { data, setData, error, setError, reload }
 }
 
-export const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `$${Number(v).toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as Intl.NumberFormatOptions)}`)
-export const count = (v: number | null | undefined) => (v === null || v === undefined ? '—' : Math.round(v).toLocaleString('es', { useGrouping: 'always' } as Intl.NumberFormatOptions))
-export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
-export const dayLabel = (iso: string) => new Date(`${iso}T12:00:00-05:00`).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil', weekday: 'long', day: 'numeric', month: 'long' })
+// El formato vive en format.mjs.
+export { money, count, when, dayLabel } from './format.mjs'

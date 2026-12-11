@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { buildGroupedBarOption, buildHeatmapOption, buildOption, buildReferenceBarOption } from '../lib/echarts-options.mjs'
 import EChartFrame from './charts/EChartFrame'
-import { Panel } from './DashboardView'
+import { Panel } from './ui/panel'
 import RecordsTable from './RecordsTable'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'

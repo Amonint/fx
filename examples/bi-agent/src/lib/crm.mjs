@@ -15,10 +15,13 @@ export function crossPautaCrm({ since, until, networks } = {}) {
                SUM(clicks) AS clicks, SUM(leads) AS platform_leads, ${PAUTA_CPL} AS cpl
         FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY campaign_name
       ), c AS (
-        SELECT campaign_name, COUNT(*) AS crm_leads, SUM(estado = 'matriculado') AS enrollments
+        SELECT campaign_name, COUNT(*) AS crm_leads, SUM(estado = 'matriculado') AS enrollments,
+               SUM(estado IN ('contactado','inscrito','matriculado')) AS contacted, SUM(estado IN ('inscrito','matriculado')) AS registered,
+               SUM(estado = 'descartado') AS discarded
         FROM crm_leads WHERE date BETWEEN :since AND :until GROUP BY campaign_name
       )
       SELECT campaign_name, p.networks, p.spend, p.impressions, p.clicks, p.platform_leads, p.cpl, c.crm_leads, c.enrollments,
+             c.contacted, c.registered, c.discarded,
              p.spend / NULLIF(c.crm_leads, 0) AS cost_per_crm_lead, p.spend / NULLIF(c.enrollments, 0) AS cost_per_enrollment,
              CASE WHEN p.spend IS NULL THEN 'solo_crm' WHEN c.crm_leads IS NULL THEN 'solo_pauta' ELSE 'ambos' END AS match
       FROM p ${networks ? 'LEFT' : 'FULL OUTER'} JOIN c USING (campaign_name)

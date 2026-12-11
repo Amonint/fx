@@ -1,53 +1,38 @@
 import { useEffect, useState } from 'react'
+import { canonicalHash, parseHash, type Query, type Route } from './model.mjs'
 
-export type Network = 'meta' | 'instagram' | 'whatsapp' | 'tiktok' | 'linkedin' | 'x'
-const networks: Network[] = ['meta', 'instagram', 'whatsapp', 'tiktok', 'linkedin', 'x']
-// Meta Ads agrupa Facebook, Instagram, Messenger y Audience Network (publisher_platform); es un agrupador real, no solo Facebook.
-export const networkNames: Record<Network, string> = { meta: 'Meta Ads', instagram: 'Instagram', whatsapp: 'WhatsApp', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
+export type { Route }
+export { NETWORK_NAMES as networkNames } from './model.mjs'
 
-export type Route =
-  | { name: 'inicio' }
-  | { name: 'informe' }
-  | { name: 'conexiones'; id?: string }
-  | { name: 'reportes'; network: Network }
-  | { name: 'comparativa' }
-  | { name: 'agente' }
-  | { name: 'exportar' }
-  | { name: 'integraciones' }
-  | { name: 'agente-config'; tab?: string }
-  | { name: 'envios'; id?: string }
-  | { name: 'configuracion'; tab?: string }
-  | { name: 'sincronizacion' }
-  | { name: 'alertas' }
-  | { name: 'crm' }
-  | { name: 'usuarios' }
-  | { name: 'memorias' }
-  | { name: 'proximamente'; label: string }
+// Último periodo visto: los enlaces que no lo traen lo recuperan, así persiste en la URL.
+let kept: Query = {}
 
-export function parseHash(hash: string): Route {
-  const [first, second] = hash.replace(/^#\/?/, '').split('?')[0].split('/')
-  if (first === 'informe') return { name: 'informe' }
-  if (first === 'conexiones') return { name: 'conexiones', id: second }
-  if (first === 'reportes') return { name: 'reportes', network: networks.find((n) => n === second) ?? 'meta' }
-  if (first === 'comparativa') return { name: 'comparativa' }
-  if (first === 'agente') return { name: 'agente' }
-  if (first === 'exportar') return { name: 'exportar' }
-  if (first === 'integraciones') return { name: 'integraciones' }
-  if (first === 'agente-config') return { name: 'agente-config', tab: second }
-  if (first === 'envios') return { name: 'envios', id: second }
-  if (first === 'configuracion') return { name: 'configuracion', tab: second }
-  if (first === 'sincronizacion' || first === 'alertas' || first === 'crm' || first === 'usuarios' || first === 'memorias') return { name: first }
-  return { name: 'inicio' }
+// Redirige las rutas antiguas sin añadir una entrada al historial.
+function read(): Route {
+  const next = canonicalHash(window.location.hash, kept)
+  if (next !== window.location.hash) window.history.replaceState(null, '', next)
+  const route = parseHash(next)
+  const { periodo, since, until } = route.query
+  kept = { periodo, since, until }
+  return route
 }
 
 export function navigate(path: string) {
   window.location.hash = path
 }
 
+// Cambia parámetros de la ruta actual; undefined los quita.
+export function setQuery(changes: Query) {
+  const [path, search = ''] = window.location.hash.split('?')
+  const params = new URLSearchParams(search)
+  for (const [key, value] of Object.entries(changes)) value ? params.set(key, value) : params.delete(key)
+  window.location.hash = `${path}?${params}`
+}
+
 export function useHashRoute(): Route {
-  const [route, setRoute] = useState<Route>({ name: 'inicio' })
+  const [route, setRoute] = useState<Route>(() => (typeof window === 'undefined' ? { area: 'panel', query: {} } : read()))
   useEffect(() => {
-    const sync = () => setRoute(parseHash(window.location.hash))
+    const sync = () => setRoute(read())
     sync()
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)

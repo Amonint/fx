@@ -25,3 +25,32 @@ export function getFreshness() {
   })
   return { sources, lastSyncedAt: sources.map((s) => s.syncedAt).filter(Boolean).sort().at(-1) ?? null }
 }
+
+// ---- Contrato /api/sources (tipos en model.d.ts). ----
+const ADS = ['panel', 'campanas']
+const CATALOG = [
+  ['meta', 'Meta Ads', 'ads', ADS], ['tiktok', 'TikTok Ads', 'ads', ADS], ['linkedin', 'LinkedIn Ads', 'ads', ADS], ['x', 'X Ads', 'ads', ADS],
+  ['instagram', 'Instagram (orgánico)', 'organic', ADS], ['crm', 'CRM', 'crm', ['panel', 'campanas', 'admisiones']],
+  // Sin conector todavía: se muestran como «No conectado», nunca simulados.
+  ['whatsapp', 'WhatsApp', 'messaging', null], ['hubspot', 'HubSpot', 'crm', null],
+]
+export const STALE_MS = 24 * 3600_000
+
+export function listSources({ access = null, now = Date.now() } = {}) {
+  const { sources } = getFreshness()
+  const synced = new Map(sources.map((s) => [s.source, s]))
+  // Instagram no tiene sincronización propia: sus datos son los de la carga de demostración.
+  const db = openDatabase()
+  let seededAt
+  try { seededAt = db.prepare("SELECT value FROM main.__seed WHERE key = 'synced_at'").get()?.value ?? null } finally { db.close() }
+  synced.set('instagram', { syncedAt: seededAt, demo: true, status: 'ok', error: null })
+  // Un usuario recortado ve sus redes y el CRM de sus campañas.
+  const visible = (id) => !access || access.scopes.some((s) => s.network === id) || (id === 'crm' && access.scopes.some((s) => s.network !== 'instagram'))
+
+  return CATALOG.filter(([id]) => visible(id)).map(([id, name, kind, usedIn]) => {
+    if (!usedIn) return { id, name, kind, status: 'not_connected', demo: false, dataThrough: null, error: null, usedIn: [] }
+    const s = synced.get(id)
+    const status = s.status === 'error' ? 'error' : !s.syncedAt || now - Date.parse(s.syncedAt) > STALE_MS ? 'stale' : 'ok'
+    return { id, name, kind, status, demo: s.demo, dataThrough: s.syncedAt ?? null, error: status === 'error' ? s.error : null, usedIn: [...usedIn] }
+  })
+}

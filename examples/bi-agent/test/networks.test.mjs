@@ -3,17 +3,15 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
-const NETWORKS = ['meta', 'instagram', 'whatsapp', 'tiktok', 'linkedin', 'x']
+const { AREAS, NETWORK_NAMES, canonicalHash } = await import('../src/lib/model.mjs')
+const NETWORKS = ['meta', 'instagram', 'tiktok', 'linkedin', 'x']
 
-test('redes consistentes entre useHashRoute, Sidebar y frontend-mapping', () => {
-  const route = read('src/lib/useHashRoute.ts')
-  const sidebar = read('src/components/Sidebar.tsx')
+test('redes consistentes entre model y frontend-mapping; la red es un filtro de Campañas', () => {
   const mapping = read('docs/api-contracts/frontend-mapping.md')
-  const listed = route.match(/const networks: Network\[\] = \[(.*?)\]/)[1].match(/'(\w+)'/g).map((s) => s.slice(1, -1))
-  assert.deepEqual(listed, NETWORKS)
+  assert.deepEqual(Object.keys(NETWORK_NAMES), NETWORKS)
   for (const n of NETWORKS) {
-    assert.ok(sidebar.includes(`#/reportes/${n}`), `Sidebar sin ${n}`)
-    assert.ok(mapping.includes(`#/reportes/${n}`), `frontend-mapping sin ${n}`)
+    assert.equal(canonicalHash(`#/reportes/${n}`), `#/campanas?red=${n}`)
+    assert.ok(mapping.includes(`#/campanas?red=${n}`), `frontend-mapping sin ${n}`)
   }
 })
 
@@ -29,16 +27,8 @@ test('ningún mock hereda jerarquía o campos de otra red', () => {
   }
 })
 
-test('ruta comparativa existe en useHashRoute, Sidebar y frontend-mapping', () => {
-  assert.ok(read('src/lib/useHashRoute.ts').includes("'comparativa'"))
-  assert.ok(read('src/components/Sidebar.tsx').includes('#/comparativa'))
-  assert.ok(read('docs/api-contracts/frontend-mapping.md').includes('#/comparativa'))
-})
-
-test('Inicio reemplaza cuentas; Historial y Plantillas ya no existen', () => {
-  const hash = readFileSync('src/lib/useHashRoute.ts', 'utf8')
-  const side = readFileSync('src/components/Sidebar.tsx', 'utf8')
-  assert.match(hash, /name: 'inicio'/)
-  assert.doesNotMatch(hash + side, /historial|plantillas/)
-  for (const f of ['HistoryView', 'TemplatesView']) assert.ok(!existsSync(`src/components/${f}.tsx`))
+test('cinco áreas más Ajustes; Historial y Plantillas ya no existen', () => {
+  assert.deepEqual(AREAS.map((area) => area.id), ['panel', 'campanas', 'admisiones', 'asistente', 'datos', 'ajustes'])
+  assert.doesNotMatch(read('src/lib/model.mjs'), /historial|plantillas/)
+  for (const f of ['HistoryView', 'TemplatesView', 'ComingSoon', 'AccountsView']) assert.ok(!existsSync(`src/components/${f}.tsx`))
 })

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import BrandLogo from './BrandLogo'
-import { statusUi } from './ConnectionsView'
+import AgentSettingsView from './AgentSettingsView'
+import MemoryView from './MemoryView'
+import UsersView from './UsersView'
+import { useUser } from './session'
+import { SectionNav } from './ui/panel'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { useConnections } from '@/lib/connectionsStore'
-import { navigate } from '@/lib/useHashRoute'
+import { blockedReason, parseHash } from '@/lib/model.mjs'
 import { readStored, writeStored } from '@/lib/useStored'
 import { cn } from '@/lib/utils'
 
-const tabs = [['perfil', 'Perfil y región'], ['exportacion', 'Exportación'], ['notificaciones', 'Notificaciones'], ['conexiones', 'Conexiones y credenciales'], ['apariencia', 'Apariencia']] as const
+const tabs = [['perfil', 'Perfil y región'], ['exportacion', 'Exportación'], ['notificaciones', 'Notificaciones'], ['apariencia', 'Apariencia']] as const
 const events = ['Exportación lista', 'Envío programado enviado', 'Envío programado falló', 'Conexión requiere atención', 'Sincronización completada', 'Resumen semanal de cuentas']
 const defaults = {
   name: 'Andrea Andrade', email: 'andrea@empresa.com', company: 'Oderbiz S.A.', language: 'es', timezone: 'America/Guayaquil', currency: 'USD', dateFormat: 'DD/MM/AAAA',
@@ -27,11 +29,11 @@ function Choice({ value, current, onPick, title, text }: { value: string; curren
   return <button type="button" onClick={() => onPick(value)} className={cn('flex-1 rounded-lg border p-3 text-left', current === value ? 'border-primary bg-brand-soft' : 'border-border')}><span className="text-foreground block text-sm font-medium">{title}</span><span className="text-muted-foreground block text-xs">{text}</span></button>
 }
 
-export default function SettingsView({ tab = 'perfil' }: { tab?: string }) {
+export default function SettingsView({ tab = 'perfil', sub }: { tab?: string; sub?: string }) {
+  const user = useUser()
   const [saved, setSaved] = useState<Settings>(defaults)
   const [draft, setDraft] = useState<Settings>(defaults)
   const [flash, setFlash] = useState(false)
-  const connections = useConnections()
   const active = tabs.some(([k]) => k === tab) ? tab : 'perfil'
 
   useEffect(() => { const s = { ...defaults, ...readStored<Partial<Settings>>('bi-settings', {}) }; setSaved(s); setDraft(s) }, [])
@@ -39,12 +41,20 @@ export default function SettingsView({ tab = 'perfil' }: { tab?: string }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const save = () => { writeStored('bi-settings', draft); setSaved(draft); setFlash(true); setTimeout(() => setFlash(false), 2000) }
 
+  // Agente, memorias y usuarios viven en Ajustes.
+  const extra = tab === 'agente' || tab === 'memorias' || tab === 'usuarios' ? tab : undefined
+  const sections = <SectionNav label="Secciones de Ajustes" items={[['perfil', 'Preferencias'], ['agente', 'Agente'], ['memorias', 'Memorias'], ...(user ? [['usuarios', 'Usuarios']] : [])]
+    .map(([key, label]) => ({ href: `#/ajustes/${key}`, label, active: (extra ?? 'perfil') === key }))
+    .filter((i) => !blockedReason(user, parseHash(i.href)))} />
+  if (extra) return <>{sections}{extra === 'agente' ? <AgentSettingsView tab={sub} /> : extra === 'memorias' ? <MemoryView /> : <UsersView />}</>
+
   return (
     <section className="w-full space-y-6 pb-20">
-      <div><h1 className="text-foreground text-2xl font-semibold tracking-tight">Configuración</h1><p className="text-muted-foreground mt-1 text-sm">Define cómo se ven tus datos, tus informes y los avisos de tu cuenta.</p></div>
+      {sections}
+      <div><h1 className="text-foreground text-2xl font-semibold tracking-tight">Ajustes</h1><p className="text-muted-foreground mt-1 text-sm">Define cómo se ven tus datos, tus informes y los avisos de tu cuenta.</p></div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[14rem_1fr]">
         <nav className="flex flex-col gap-1">
-          {tabs.map(([k, l]) => <a key={k} href={`#/configuracion/${k}`} className={cn('rounded-lg px-3 py-2 text-sm font-medium', active === k ? 'bg-brand-soft text-primary' : 'text-muted-foreground hover:bg-subtle')}>{l}</a>)}
+          {tabs.map(([k, l]) => <a key={k} href={`#/ajustes/${k}`} className={cn('rounded-lg px-3 py-2 text-sm font-medium', active === k ? 'bg-brand-soft text-primary' : 'text-muted-foreground hover:bg-subtle')}>{l}</a>)}
         </nav>
         <div className="space-y-4">
           {active === 'perfil' && <>
@@ -83,10 +93,6 @@ export default function SettingsView({ tab = 'perfil' }: { tab?: string }) {
               <Field label="Correo para avisos"><input className={input} value={draft.notifyEmail} onChange={(e) => set('notifyEmail', e.target.value)} /></Field>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.quiet} onChange={(e) => set('quiet', e.target.checked)} />No molestar de 22:00 a 07:00</label></CardContent></Card>
           </>}
-
-          {active === 'conexiones' && <Card><CardContent className="space-y-3"><div className="flex items-center justify-between"><h2 className="font-semibold">Fuentes de datos</h2><Button size="sm" variant="outline" onClick={() => navigate('/conexiones')}>Agregar fuente</Button></div>
-            <ul className="divide-border divide-y text-sm">{connections.map((c) => <li key={c.id} className="flex items-center gap-3 py-2"><BrandLogo brand={c.brand} className="size-5" /><span className="flex-1 font-medium">{c.name}<span className="text-muted-foreground block text-xs font-normal">{c.subtitle}</span></span><span className={cn('rounded-full px-2 py-0.5 text-xs', statusUi[c.status].cls)}>{statusUi[c.status].label}</span><button className="text-primary text-xs" onClick={() => navigate(`/conexiones/${c.id}`)}>Configurar</button></li>)}</ul>
-            <p className="bg-subtle text-muted-foreground rounded-lg px-3 py-2 text-xs">En esta demo las conexiones son simuladas.</p></CardContent></Card>}
 
           {active === 'apariencia' && <>
             <Card><CardContent className="space-y-3"><h2 className="font-semibold">Tema</h2><div className="flex gap-3">{[['light', 'Claro'], ['dark', 'Oscuro'], ['system', 'Seguir al sistema']].map(([v, l]) => <Choice key={v} value={v} current={draft.theme} onPick={(x) => set('theme', x)} title={l} text="" />)}</div></CardContent></Card>

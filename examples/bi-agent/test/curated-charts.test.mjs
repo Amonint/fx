@@ -19,7 +19,7 @@ test('pacing: ritmo lineal termina en el total acumulado', () => {
 test('embudo: etiqueta incluye tasa de paso', () => {
   const rows = [{ stage: 'A', value: 100 }, { stage: 'B', value: 25 }]
   const label = buildFunnelRateOption(rows).series[0].label.formatter({ name: 'B', value: 25, dataIndex: 1 })
-  assert.match(label, /25\.0%/)
+  assert.match(label, /\(25 %\)/)
 })
 
 test('cuadrantes: markLine con objetivo y mediana', () => {

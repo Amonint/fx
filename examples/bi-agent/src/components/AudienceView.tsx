@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { buildBarLineOption, buildPyramidOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
-import { Panel } from './DashboardView'
+import { Panel } from './ui/panel'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 type AgeGenderRow = { age: string; gender: string; spend: number; impressions: number; clicks: number; reach: number; leads: number }

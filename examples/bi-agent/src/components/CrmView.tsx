@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { buildFunnelOption, buildHorizontalBarOption } from '../lib/echarts-options.mjs'
 import { inputClass, useUser } from './session'
-import { Panel } from './DashboardView'
+import { Panel } from './ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'

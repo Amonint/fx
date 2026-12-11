@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadFilterOptions, loadMetaDashboard } from '@/lib/metaAdsViewModel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import type { Account } from './AccountsView'
+import type { Account } from '@/lib/accounts'
 import AdvancedView from './AdvancedView'
 import BrandLogo from './BrandLogo'
 import AudienceView from './AudienceView'
