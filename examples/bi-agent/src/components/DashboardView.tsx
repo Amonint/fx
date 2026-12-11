@@ -29,10 +29,12 @@ const change = (now: number | null, before: number | null) => (now === null || !
 function CampaignPanel({ campaign, query, period, onClose }: { campaign: Campaign; query: string; period: Overview['period']; onClose: () => void }) {
   const { data, error } = useApi<{ date: string; spend: number; crmLeads: number }[]>(`/api/networks-compare${query}&campaign=${encodeURIComponent(campaign.name)}`)
   const option = useMemo(() => (data?.length ? buildDualAxisLineOption(data.map((d) => ({ date: d.date, 'Inversión (US$)': Math.round(d.spend), 'Leads CRM': d.crmLeads })), 'date', ['Inversión (US$)', 'Leads CRM']) : null), [data])
+  // El panel se abre sin DialogTrigger: hay que devolver el foco a mano a la campaña que lo abrió.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const question = `¿Cómo va la campaña «${campaign.name}» entre ${period.since} y ${period.until} y qué conviene revisar?`
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="top-0 right-0 left-auto h-dvh max-h-dvh w-full max-w-lg translate-x-0 translate-y-0 grid-cols-[minmax(0,1fr)] content-start rounded-none">
+      <DialogContent onCloseAutoFocus={(e) => { e.preventDefault(); opener?.focus() }} className="top-0 right-0 left-auto h-dvh max-h-dvh w-full max-w-lg translate-x-0 translate-y-0 grid-cols-[minmax(0,1fr)] content-start rounded-none">
         <DialogHeader>
           <DialogTitle className="pr-6">{campaign.name}</DialogTitle>
           <DialogDescription>{network(campaign)} · {dateRange(period)} · {MATCH[campaign.match]}</DialogDescription>
