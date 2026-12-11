@@ -94,11 +94,11 @@ export default function UsersView() {
           <CardHeader className="pb-0"><CardTitle className="text-base">{data.users.length} {data.users.length === 1 ? 'usuario' : 'usuarios'}</CardTitle><CardDescription>El feed de Power BI no usa estas cuentas: tiene su propio token.</CardDescription></CardHeader>
           <CardContent className="overflow-x-auto">
             <Table>
-              <TableHeader><TableRow><TableHead>Nombre</TableHead><TableHead>Correo</TableHead><TableHead>Rol</TableHead><TableHead>Puede ver</TableHead><TableHead className="text-right">Acciones</TableHead></TableRow></TableHeader>
+              <TableHeader className="max-md:hidden"><TableRow><TableHead>Nombre</TableHead><TableHead>Correo</TableHead><TableHead>Rol</TableHead><TableHead>Puede ver</TableHead><TableHead className="text-right">Acciones</TableHead></TableRow></TableHeader>
               <TableBody>{data.users.map((u) => (
-                <TableRow key={u.id}>
+                <TableRow key={u.id} className="max-md:flex max-md:flex-col max-md:py-2 max-md:[&>td]:px-0 max-md:[&>td]:py-1 max-md:[&>td]:text-left max-md:[&>td]:whitespace-normal">
                   <TableCell className="font-medium">{u.name} {u.demo && <Badge variant="outline">Demo, sin acceso</Badge>}</TableCell>
-                  <TableCell>{u.email}</TableCell>
+                  <TableCell className="break-all">{u.email}</TableCell>
                   <TableCell><Badge variant={u.role === 'admin' ? 'default' : 'outline'}>{u.role === 'admin' ? 'Administrador' : 'Lector'}</Badge></TableCell>
                   <TableCell><div className="flex flex-wrap gap-1">{u.role === 'admin' ? <span className="text-muted-foreground">Todo</span> : u.scopes.length ? u.scopes.map((s) => <Badge key={key(s)} variant="secondary">{scopeLabel(s)}</Badge>) : <span className="text-muted-foreground">Nada</span>}</div></TableCell>
                   <TableCell className="text-right whitespace-nowrap">

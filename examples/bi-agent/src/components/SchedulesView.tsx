@@ -41,7 +41,7 @@ function NewSchedule() {
 
   return (
     <section className="w-full space-y-6">
-      <div><h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">Nuevo envío programado <DemoBadge label="Simulado" /></h1><p className="text-muted-foreground mt-1 text-sm">Define qué reporte llegaría por correo. En esta demo se guarda, pero no se envía nada.</p></div>
+      <div><h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">Nuevo envío programado <DemoBadge label="Simulado" /></h1><p className="text-muted-foreground mt-1 text-sm">Define qué reporte llegaría por correo. En esta demo se guarda, pero no se envía nada. El periodo de la barra no se aplica: el envío llevaría la tabla completa.</p></div>
       <ol className="flex flex-wrap gap-3 text-sm">{steps.map((s, i) => <li key={s} className={cn('flex items-center gap-2', i === step ? 'text-foreground font-medium' : 'text-muted-foreground')}><span className={cn('flex size-6 items-center justify-center rounded-full text-xs font-semibold', i <= step ? 'bg-primary text-primary-foreground' : 'bg-subtle')}>{i + 1}</span>{s}</li>)}</ol>
       <Card><CardContent className="space-y-4 text-sm">
         {step === 0 && <>
@@ -88,7 +88,7 @@ export default function SchedulesView({ isNew }: { isNew?: boolean }) {
           </Table>
         )}
       </CardContent></Card>
-      <p className="bg-subtle text-muted-foreground rounded-lg px-3 py-2 text-xs">En esta demo los envíos se guardan pero todavía no se envían: falta el servicio que los ejecuta.</p>
+      <p className="bg-subtle text-muted-foreground rounded-lg px-3 py-2 text-xs">En esta demo los envíos se guardan pero todavía no se envían: falta el servicio que los ejecuta. El periodo no se aplica a los envíos: llevarían cada tabla completa.</p>
     </section>
   )
 }

@@ -14,7 +14,7 @@ type Config = {
 
 const tabs = [['modelo', 'Modelo'], ['contexto', 'Contexto'], ['conocimiento', 'Base de conocimiento'], ['datos', 'Datos']] as const
 const input = 'border-input w-full rounded-lg border bg-transparent px-2.5 py-1.5 text-sm'
-const template = `Somos [empresa], un [tipo de negocio] en [país].\n\nGlosario:\n- Lead: [definición, ej. persona que envió el formulario]\n- CPL: [cómo se calcula y cuál es la meta]\n\nReglas:\n- Responde siempre en español, con montos en USD.\n- Prioriza [campañas / métricas] al comparar resultados.\n- Si la pregunta es ambigua, asume el último mes.`
+const template = `Somos [empresa], un [tipo de negocio] en [país].\n\nGlosario:\n- Lead: [definición, ej. persona que envió el formulario]\n- CPL: [cómo se calcula y cuál es la meta]\n\nReglas:\n- Responde siempre en español, con montos en US$.\n- Prioriza [campañas / métricas] al comparar resultados.\n- Si la pregunta es ambigua, asume el último mes.`
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return <div className="space-y-1"><label className="text-sm font-medium">{label}</label>{children}{hint && <p className="text-muted-foreground text-xs">{hint}</p>}</div>

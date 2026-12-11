@@ -132,9 +132,7 @@ h1, h2, h3 {
 /* Foco visible en todo control, aunque el componente quite el contorno. */
 :focus-visible { outline: 2px solid var(--ring) !important; outline-offset: 2px; }
 
-/* ponytail: las barras fijas de las vistas actuales quedan sobre la navegación móvil (h-14); se quita cuando cada área rehaga la suya. */
+/* La barra fija de Exportar queda sobre la navegación móvil (h-14). */
 @media (max-width: 767px) {
-  main .fixed.bottom-0 { left: 0; bottom: 3.5rem; }
-  main .fixed.bottom-0 > * { flex-wrap: wrap; }
   main .sticky.bottom-0 { bottom: 3.5rem; }
 }

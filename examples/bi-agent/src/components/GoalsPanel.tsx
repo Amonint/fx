@@ -119,7 +119,7 @@ export default function GoalsPanel() {
         <CardHeader><CardTitle>Nueva meta</CardTitle></CardHeader>
         <CardContent>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <label className="text-muted-foreground text-xs">Métrica<select name="metric" className={input}><option value="leads">Leads</option><option value="spend">Inversión (USD)</option><option value="cpl">CPL máximo (USD)</option></select></label>
+            <label className="text-muted-foreground text-xs">Métrica<select name="metric" className={input}><option value="leads">Leads</option><option value="spend">Inversión (US$)</option><option value="cpl">CPL máximo (US$)</option></select></label>
             <label className="text-muted-foreground text-xs">Red<select name="network" className={input} value={network} onChange={(e) => setNetwork(e.target.value)}><option value="">Todas</option>{Object.entries(NETWORKS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
             <label className="text-muted-foreground text-xs">Campaña<select name="campaign_name" className={input}><option value="">Todas</option>{data.campaigns.filter((c) => !network || c.network === network).map((c) => <option key={`${c.network}|${c.campaign_name}`} value={c.campaign_name}>{c.campaign_name}</option>)}</select></label>
             <label className="text-muted-foreground text-xs">Objetivo<input name="target" type="number" min="0.01" step="any" required className={input} /></label>

@@ -11,7 +11,7 @@ export const EXPORT_FIELDS = [
   { key: 'impressions', label: 'Impresiones', description: 'Veces que se mostró el anuncio', column: 'impressions', agg: 'SUM' },
   { key: 'reach', label: 'Alcance', description: 'Personas únicas que lo vieron', column: 'reach', agg: 'SUM' },
   { key: 'clicks', label: 'Clics', description: 'Clics totales', column: 'clicks', agg: 'SUM' },
-  { key: 'spend', label: 'Inversión', description: 'Gasto en USD', column: 'spend', agg: 'SUM' },
+  { key: 'spend', label: 'Inversión', description: 'Gasto en US$', column: 'spend', agg: 'SUM' },
   { key: 'leads', label: 'Leads', description: 'Formularios/leads generados', column: 'leads', agg: 'SUM' },
   { key: 'conversions', label: 'Conversiones', description: 'Conversiones atribuidas', column: 'conversions', agg: 'SUM' },
   { key: 'frequency', label: 'Frecuencia', description: 'Veces promedio que cada persona lo vio', column: 'frequency', agg: 'RATIO' },

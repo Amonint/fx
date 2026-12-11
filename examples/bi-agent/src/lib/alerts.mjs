@@ -4,6 +4,7 @@ import { currentAccess } from './access.mjs'
 import { appStore, getSetting, setSetting } from './appStore.mjs'
 import { openDatabase } from './database.mjs'
 import { resolveDatePreset } from './export-catalog.mjs'
+import { money } from './format.mjs'
 import { PAUTA_CPL } from './metrics.mjs'
 import { ecuadorToday } from './today.mjs'
 
@@ -11,7 +12,6 @@ export const DEFAULT_THRESHOLDS = { cplMax: 20, minSpendNoLeads: 50 }
 // Objetivos que no buscan formularios: su CPL y sus «cero leads» no dicen nada. NULL (Meta) cuenta como captación.
 export const NON_LEAD_OBJECTIVES = ['BRAND_AWARENESS', 'REACH', 'VIDEO_VIEWS', 'ENGAGEMENT', 'TRAFFIC', 'WEBSITE_VISITS', 'WEBSITE_CONVERSIONS']
 export const NETWORK_NAMES = { meta: 'Meta Ads', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads', instagram: 'Instagram', crm: 'CRM' }
-const money = (v) => `$${v.toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })}`
 
 export const getThresholds = () => ({ ...DEFAULT_THRESHOLDS, ...getSetting('alert_thresholds', {}) })
 

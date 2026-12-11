@@ -47,7 +47,6 @@ function otherNetworks(todayNumber) {
       if (tweet.deleted) continue
       const lineItem = lineItems.get(tweet.line_item_id)
       const campaign = xCampaigns.get(lineItem.campaign_id)
-      if (campaign.entity_status !== 'ACTIVE') continue
       for (let day = xEnd - 89; day <= xEnd; day++) {
         let spend = 0, impressions = 0, clicks = 0
         for (let h = day * 24; h < (day + 1) * 24; h++) {
@@ -124,6 +123,21 @@ const CRM_COLUMNS = [
   ['enrolled_date', 'date', 'dimension', 'Enrollment day; NULL unless estado = matriculado.', 'fecha de matrícula'],
 ]
 
+// La vista la crea openDatabase (database.mjs); aquí solo se documenta.
+const PAUTA_CRM_COLUMNS = [
+  ['date', 'date', 'dimension', 'Day of the spend and of the CRM lead entry.', 'fecha,día'],
+  ['campaign_name', 'text', 'dimension', 'Campaign name.', 'campaña'],
+  ['networks', 'text', 'dimension', 'Ad networks of the campaign, comma separated (the CRM has no network); NULL for CRM-only campaigns.', 'red,redes'],
+  ['spend', 'currency', 'measure', 'Spend in USD; NULL for CRM-only campaigns.', 'inversión,gasto,pauta'],
+  ['impressions', 'number', 'measure', 'Impressions.', 'impresiones'],
+  ['clicks', 'number', 'measure', 'Clicks.', 'clics'],
+  ['platform_leads', 'number', 'measure', 'Leads reported by the ad network. NULL when it does not report leads (X).', 'leads de la red'],
+  ['leads_crm', 'number', 'measure', 'Leads in the CRM; NULL if none that day.', 'leads,prospectos'],
+  ['contacted', 'number', 'measure', 'CRM leads that were at least contacted.', 'contactados'],
+  ['registered', 'number', 'measure', 'CRM leads that were at least registered.', 'inscritos'],
+  ['enrollments', 'number', 'measure', 'Enrolled CRM leads, by lead entry date.', 'matrículas,matriculados,costo por matrícula'],
+]
+
 export function loadPautaCrm(db, todayIso) {
   const todayNumber = dayNumber(todayIso)
   db.exec(`
@@ -145,8 +159,9 @@ export function loadPautaCrm(db, todayIso) {
   const table = db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)')
   table.run('pauta_diaria', 'Unified daily ad performance across all networks (pauta de todas las redes): one row per day and ad. Demo data. Use it for any question across networks.', 'pauta')
   table.run('crm_leads', 'CRM de demostración: one row per lead (leads y matrículas) with campaign, zone, city, center, degree program and status.', 'crm')
+  table.run('pauta_crm', 'Pauta (inversión, gasto) cruzada con el CRM (leads y matrículas), ya agregada: una fila por día y campaña. Úsala para cualquier pregunta que combine gasto con leads del CRM o matrículas. Nunca la unas con otra tabla.', 'crm')
   const column = db.prepare('INSERT INTO __bi_columns (table_name, column_name, description, business_type, role, synonyms) VALUES (?, ?, ?, ?, ?, ?)')
-  for (const [name, columns] of [['pauta_diaria', PAUTA_COLUMNS], ['crm_leads', CRM_COLUMNS]]) {
+  for (const [name, columns] of [['pauta_diaria', PAUTA_COLUMNS], ['crm_leads', CRM_COLUMNS], ['pauta_crm', PAUTA_CRM_COLUMNS]]) {
     for (const [key, type, role, description, synonyms] of columns) column.run(name, key, description, type, role, synonyms)
   }
 }

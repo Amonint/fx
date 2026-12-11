@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { plainText } from '../lib/parseConclusion.mjs'
-import { answerContext, applyEvent, initialAgentState, isFinished, parseStreamLine, promptWithPeriod } from '../lib/agentStream.mjs'
+import { answerContext, applyEvent, initialAgentState, isFinished, parseStreamLine } from '../lib/agentStream.mjs'
 import { dateRange, when } from '../lib/format.mjs'
 import type { Query, Source } from '../lib/model.mjs'
 import { useSources } from '../lib/status'
@@ -24,7 +24,7 @@ const quickPrompts = [
 type AgentState = ReturnType<typeof initialAgentState>
 type Message =
   | { id: string; role: 'user'; text: string }
-  | { id: string; role: 'agent'; question: string; sent: string; state: AgentState; showTable: boolean }
+  | { id: string; role: 'agent'; question: string; period: Query; state: AgentState; showTable: boolean }
 
 function downloadCsv(report: { title?: string; columns: { name: string }[]; rows: Record<string, unknown>[] }) {
   const cols = report.columns.map((column) => column.name)
@@ -68,8 +68,8 @@ export default function AgentView({ query }: { query: Query }) {
   conversationId.current ||= crypto.randomUUID()
   const empty = messages.length === 0
 
-  // ?q= deja la pregunta escrita; enviarla gasta modelo, así que decide la persona.
-  useEffect(() => { if (query.q) setPrompt(query.q) }, [query.q])
+  // ?pregunta= deja la pregunta escrita; enviarla gasta modelo, así que decide la persona.
+  useEffect(() => { if (query.pregunta) setPrompt(query.pregunta) }, [query.pregunta])
 
   useEffect(() => {
     if (!empty) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -118,15 +118,15 @@ export default function AgentView({ query }: { query: Query }) {
   async function send(text: string) {
     if (!text.trim() || busy) return
     setBusy(true)
-    if (query.q) setQuery({ q: undefined })
+    if (query.pregunta) setQuery({ pregunta: undefined })
     const agentId = crypto.randomUUID()
-    const sent = promptWithPeriod(text, query)
+    const period = { periodo: query.periodo, since: query.since, until: query.until, red: query.red }
     setMessages((previous) => [
       ...previous,
       { id: crypto.randomUUID(), role: 'user', text },
-      { id: agentId, role: 'agent', question: text, sent, state: initialAgentState(), showTable: false },
+      { id: agentId, role: 'agent', question: text, period, state: initialAgentState(), showTable: false },
     ])
-    await stream({ prompt: sent }, agentId)
+    await stream({ prompt: text, period }, agentId)
   }
 
   async function decide(message: Extract<Message, { role: 'agent' }>, decision: 'approve' | 'reject', feedback?: string) {
@@ -134,14 +134,14 @@ export default function AgentView({ query }: { query: Query }) {
     setBusy(true)
     const plan = message.state.plan
     patchAgent(message.id, (state) => ({ ...initialAgentState(), plan, steps: [], raw: state.raw }))
-    await stream({ prompt: message.sent, plan, decision, feedback }, message.id)
+    await stream({ prompt: message.question, period: message.period, plan, decision, feedback }, message.id)
   }
 
   async function retry(message: Extract<Message, { role: 'agent' }>) {
     if (busy) return
     setBusy(true)
     patchAgent(message.id, () => initialAgentState())
-    await stream({ prompt: message.sent }, message.id)
+    await stream({ prompt: message.question, period: message.period }, message.id)
   }
 
   function accept(message: Extract<Message, { role: 'agent' }>, key: string) {

@@ -1,28 +1,57 @@
 # Mapeo de frontend
 
-| Ruta | Etiqueta (Sidebar/Topbar) | Red | API consumida | Estado |
-|---|---|---|---|---|
-| `#/campanas?red=meta` | Meta Ads | meta | `/api/graph/v27.0` (Marketing API) | dashboard completo (5 pestañas) |
-| `#/campanas?red=instagram` | Instagram | instagram | `/api/instagram-dashboard` → Graph IG | dashboard (Resumen, Contenido, Audiencia) |
-| `#/campanas?red=tiktok` | TikTok Ads | tiktok | `/api/network-dashboard?network=tiktok` → mock tiktok | dashboard (Resumen, Campañas, Anuncios) |
-| `#/campanas?red=linkedin` | LinkedIn Ads | linkedin | `/api/network-dashboard?network=linkedin` → mock linkedin | dashboard (Resumen, Campañas, Creatividades, Audiencia (solo país y región)) |
-| `#/campanas?red=x` | X Ads | x | `/api/network-dashboard?network=x` → mock x | dashboard (Resumen, Promoted tweets, Video) |
-| `#/campanas` | Comparativa | todas | `/api/networks-compare` | tabla y barras con métricas comunes; Ads separado de orgánico |
+## Rutas
 
-Áreas y rutas viven en `src/lib/model.mjs`: `#/panel`, `#/campanas?red=`, `#/admisiones`, `#/asistente`, `#/datos/{fuentes,cruce,exportar,envios}` y `#/ajustes`. Las rutas anteriores redirigen. El periodo común va en la URL (`?periodo=`, y `since`/`until` si es `custom`).
+Áreas y rutas viven en `src/lib/model.mjs`: `#/panel`, `#/campanas`, `#/admisiones`, `#/asistente`, `#/datos/{fuentes,cruce,exportar,envios}` y `#/ajustes`. Las rutas anteriores redirigen.
 
-APIs comunes: `/api/overview` y `/api/sources` (tipos en `src/lib/model.d.ts`).
+| Parámetro | Uso |
+|---|---|
+| `periodo` (más `since` y `until` si es `custom`) | Periodo común del selector superior. Se conserva al navegar. |
+| `red` | `meta`, `tiktok`, `linkedin` o `x`; en Campañas, además `instagram`. Se conserva al navegar y `red=todas` lo quita. Panel, Admisiones y Datos › Cruce muestran todas las redes y lo avisan en pantalla. |
+| `pregunta` | Pregunta que otra pantalla deja escrita en el Asistente (`#/asistente?pregunta=...`). |
 
-"Meta Ads" se conserva porque agrupa publisher_platform facebook/instagram/messenger/audience_network. No hay ruta "Facebook Ads": no existe dashboard propio; sería un filtro de Meta.
+Filtro por red: `#/campanas?red=meta`, `#/campanas?red=instagram`, `#/campanas?red=tiktok`, `#/campanas?red=linkedin` y `#/campanas?red=x`.
 
-Incompatibilidades UI ↔ contrato (resueltas sin fabricar datos):
-- Audiencia Instagram: el gráfico edad×género pasó a "Seguidores por edad" porque la API no cruza dimensiones.
-- Instagram Resumen: sin serie de impresiones ni de seguidores (retiradas / no confirmadas); la serie es de `reach`.
-- `AgentView` solo conoce Meta e Instagram.
+## Pantallas y API
 
-## Reportería transversal
-- **Instagram:** Resumen añade composición de interacciones (`total_value`; solo `reach` admite `time_series`). Contenido separa REELS de VIDEO de feed. Audiencia añade género (F/M/U) y top ciudades, una dimensión por gráfica.
-- **TikTok, LinkedIn y X:** un componente genérico (`NetworkDashboard.tsx`) pinta el payload de `src/lib/graph/networkDashboards.mjs`. Los campos calculados llevan la marca «calculado».
-- **Agente BI:** tablas planas `tiktok_ads_*`, `linkedin_ads_*` y `x_ads_*` (catálogo `__bi_tables`/`__bi_columns`, origen `api`/`derived` en la descripción de cada columna). Métricas oficiales: `tiktok_ctr`, `linkedin_ctr`, `x_engagement_rate`.
-- **Exportación:** Meta conserva columnas, nivel y desglose a medida. Para Instagram, TikTok, LinkedIn y X se exporta la tabla plana completa (lista blanca del catálogo BI, sin SQL del cliente).
-- **Comparativa:** una celda sin campo en la API se muestra «—», nunca 0. El gasto no se suma entre redes (monedas y periodos distintos). Instagram va en una sección orgánica aparte.
+| Ruta | API consumida | Contenido |
+|---|---|---|
+| `#/panel` | `/api/overview` | Cifras del periodo, embudo y acciones. |
+| `#/campanas` y `#/campanas/creatividades` | `/api/overview`; el panel de una campaña usa `/api/networks-compare` | Rendimiento y anuncios, con filtro de red. |
+| `#/campanas/audiencia` | `/api/graph/v27.0` (Meta), `/api/network-dashboard` (LinkedIn), `/api/instagram-dashboard` | Audiencia por red. |
+| `#/campanas/organico` | `/api/instagram-dashboard` | Instagram orgánico. |
+| `#/admisiones` | `/api/crm` | CRM del periodo. |
+| `#/asistente` | `POST /api/report` | Plan, aprobación y respuesta. |
+| `#/datos/exportar` | `/api/export`, `/api/feeds` | CSV, XLSX y feeds de Power BI. |
+
+Los tipos de `/api/overview` y `/api/sources` están en `src/lib/model.d.ts`.
+
+## `POST /api/report`
+
+```json
+{ "prompt": "...", "period": { "periodo": "last_7d", "since": null, "until": null, "red": "meta" }, "conversationId": "..." }
+```
+
+El periodo y la red llegan en `period`, aparte de la pregunta. El servidor calcula las fechas y responde 400 si el periodo no es válido. Para ejecutar un plan se añaden `plan` y `decision` (`approve` o `reject`).
+
+## Gasto y CRM en el asistente
+
+`pauta_crm` es una vista con una fila por fecha y campaña: gasto, impresiones, clics, leads de plataforma, leads del CRM (`leads_crm`), contactados, inscritos y matrículas. Respeta los permisos por red y cuenta, y los dominios permitidos al agente.
+
+`run_bi_query` rechaza las consultas que pueden repetir el gasto: uniones sobre tablas de gasto, dos tablas de gasto a la vez o gasto junto a `crm_leads`. Las excepciones son `meta_adsets` y la subconsulta `SELECT DISTINCT` de nombres e ids de anuncio.
+
+El costo por matrícula del Panel solo usa campañas cruzadas con el CRM; la consulta verificada del catálogo aplica esa misma regla.
+
+## Reportería por red
+
+- **X:** el gasto de las campañas pausadas cuenta en `pauta_diaria` y en el reporte.
+- **TikTok, LinkedIn y X:** los campos calculados llevan la marca «calculado».
+- **Exportación:** el periodo se aplica solo a las tablas de Meta; para las demás redes y los envíos programados, la pantalla lo avisa.
+
+## Decisiones de contrato
+
+- "Meta Ads" agrupa Facebook, Instagram, Messenger y Audience Network. No hay ruta "Facebook Ads".
+- Instagram es orgánico: no tiene campañas ni CPL.
+- La audiencia de Instagram muestra "Seguidores por edad" porque la API no cruza dimensiones.
+- Una cifra sin campo en la API se muestra como «—», nunca como 0.
+- El dinero se muestra como `US$ 1.234,56`.

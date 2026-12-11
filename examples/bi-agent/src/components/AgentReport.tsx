@@ -5,52 +5,36 @@ import BiChart from './BiChart'
 import RecordsTable from './RecordsTable'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { ResearchReport, type ResearchReportSection } from '@/components/ui/research-report'
 
 const tile = 'bg-muted/60 rounded-[12px] p-3'
 
-function FullInsight({ insight, title, sources }: { insight: string; title: string; sources: string[] }) {
+function FullInsight({ insight, sources }: { insight: string; sources: string[] }) {
   const parsed = useMemo(() => parseConclusion(insight), [insight])
-  const sections: ResearchReportSection[] = parsed.sections.map((section, index) => {
-    const labeled = section.items.length > 0 && section.items.every((item) => item.label)
-    return {
-      id: `sec-${index}`,
-      title: section.title || 'Detalle',
-      content: (
-        <div className="space-y-3 whitespace-normal">
+  return (
+    <div className="text-muted-foreground max-h-[65vh] space-y-5 overflow-y-auto text-sm leading-6" tabIndex={0} aria-label="Resumen ejecutivo">
+      <p className="whitespace-pre-line">{parsed.summary || 'Sin resumen disponible para esta consulta.'}</p>
+      {parsed.sections.map((section, index) => (
+        <section key={index} className="space-y-2">
+          <h3 className="text-foreground text-base font-medium">{section.title || 'Detalle'}</h3>
           {section.text && <p>{section.text}</p>}
-          {labeled ? (
+          {section.items.length > 0 && section.items.every((item) => item.label) ? (
             <div className="grid gap-2 sm:grid-cols-2">
               {section.items.map((item) => (
-                <div key={item.label} className={tile}>
+                <div key={item.label} className="bg-muted/60 rounded-xl p-3">
                   <span className="text-foreground block text-sm font-medium">{item.label}</span>
                   <span className="block text-xs leading-5">{item.text}</span>
                 </div>
               ))}
             </div>
-          ) : (
-            section.items.length > 0 && <ul className="list-disc space-y-1 pl-4">{section.items.map((item, i) => <li key={i}>{item.text}</li>)}</ul>
-          )}
-        </div>
-      ),
-    }
-  })
-  return (
-    <ResearchReport
-      className="w-full"
-      viewportClassName="max-h-[65vh]"
-      title={title}
-      summaryTitle="Resumen ejecutivo"
-      sourcesTitle="Fuentes de datos"
-      summary={parsed.summary || 'Sin resumen disponible para esta consulta.'}
-      sections={sections}
-      sources={sources.map((name) => ({ id: name, label: `Tabla ${name}` }))}
-    />
+          ) : section.items.length > 0 && <ul className="list-disc space-y-1 pl-4">{section.items.map((item, i) => <li key={i}>{item.text}</li>)}</ul>}
+        </section>
+      ))}
+      {sources.length > 0 && <p className="text-xs">Fuentes de datos: {sources.map((name) => `tabla ${name}`).join(', ')}.</p>}
+    </div>
   )
 }
 
 export default function AgentReport({ reports, summary, insight, showTable }: { reports: any[]; summary: string; insight: string; showTable: boolean }) {
-  const title = reports[0]?.title || 'Resultado del análisis'
   const sources = [...new Set(reports.flatMap((report) => (report.sources as string[] | undefined) ?? []))]
   const withRows = reports.filter((report) => report.rows?.length)
   const shown = withRows.length ? withRows : reports.slice(-1)
@@ -73,7 +57,7 @@ export default function AgentReport({ reports, summary, insight, showTable }: { 
               <DialogTitle>Insight completo</DialogTitle>
               <DialogDescription>Resumen ejecutivo de toda la fuente de datos consultada.</DialogDescription>
             </DialogHeader>
-            <FullInsight insight={insight} title={title} sources={sources} />
+            <FullInsight insight={insight} sources={sources} />
           </DialogContent>
         </Dialog>
       )}

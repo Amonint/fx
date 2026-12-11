@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { analysisLabel, answerContext, applyEvent, initialAgentState, promptWithPeriod, withoutPeriod } from '../src/lib/agentStream.mjs'
+import { analysisLabel, answerContext, applyEvent, initialAgentState } from '../src/lib/agentStream.mjs'
 
 const apply = (...events) => events.reduce(applyEvent, initialAgentState())
 
@@ -18,14 +18,6 @@ test('etiquetas del análisis: trabajando, plan pendiente, con errores y complet
   assert.equal(analysisLabel(apply({ type: 'done' })), 'Análisis completado')
 })
 
-test('la pregunta lleva el periodo de la barra como fechas cerradas y respeta el límite del servidor', () => {
-  const now = new Date('2026-12-10T12:00:00-05:00')
-  assert.match(promptWithPeriod('¿CPL?', { periodo: 'last_7d' }, now), /^¿CPL\?\n.*since=2026-12-03, until=2026-12-09/s)
-  assert.match(promptWithPeriod('¿CPL?', { periodo: 'this_month' }, now), /since=2026-12-01, until=2026-12-09/)
-  assert.equal(promptWithPeriod('¿CPL?', { periodo: 'nada' }, now), '¿CPL?')
-  assert.equal(promptWithPeriod('a'.repeat(1990), {}, now).length, 1990)
-})
-
 test('la respuesta declara el periodo consultado y las fuentes usadas', () => {
   const sources = [{ id: 'meta', name: 'Meta Ads', dataThrough: 'A' }, { id: 'tiktok', name: 'TikTok Ads', dataThrough: 'B' }, { id: 'crm', name: 'CRM', dataThrough: 'C' }, { id: 'whatsapp', name: 'WhatsApp', status: 'not_connected' }]
   const period = { since: '2026-12-03', until: '2026-12-09' }
@@ -35,11 +27,4 @@ test('la respuesta declara el periodo consultado y las fuentes usadas', () => {
   assert.deepEqual(answerContext([{ sources: ['pauta_diaria'] }], sources).sources.map((s) => s.id), ['meta', 'tiktok'])
   // Los alias de un WITH no son fuentes.
   assert.deepEqual(answerContext([{ sources: ['por_mes', 'campaigns'] }], sources), { periods: [], sources: [sources[0]] })
-})
-
-test('el historial muestra la pregunta sin el periodo añadido', () => {
-  const sent = promptWithPeriod('¿CPL?', {}, new Date('2026-12-10T12:00:00-05:00'))
-  assert.equal(withoutPeriod(sent), '¿CPL?')
-  assert.equal(withoutPeriod('¿CPL?\n(Periodo de la bar'), '¿CPL?')
-  assert.equal(withoutPeriod('Dos líneas\n(con paréntesis)'), 'Dos líneas\n(con paréntesis)')
 })

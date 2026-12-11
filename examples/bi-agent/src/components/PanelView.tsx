@@ -64,7 +64,7 @@ function Coverage({ coverage: c }: { coverage: Overview['coverage'] }) {
 function Networks({ rows }: { rows: Overview['byNetwork'] }) {
   const sources = useSources()
   const items = rows.map((n) => ({
-    key: n.network, name: n.name, href: n.network === 'varias' ? '#/campanas' : `#/campanas?red=${n.network}`,
+    key: n.network, name: n.name, href: `#/campanas?red=${n.network === 'varias' ? 'todas' : n.network}`,
     cells: [
       ['Inversión', money(n.spend)], ['Leads CRM', n.crmLeads === null ? 'sin cruce' : count(n.crmLeads)], ['Matrículas', count(n.enrolled)],
       ['Costo/matrícula', money(n.costPerEnrollment)], ['Datos al', when(sources.find((s) => s.id === n.network)?.dataThrough)],

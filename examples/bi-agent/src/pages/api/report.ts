@@ -2,6 +2,7 @@ import { createFxEngine } from 'libfx'
 import { engineOptions, getAgentConfig, withBusinessContext } from '../../lib/agentConfig.mjs'
 import { currentAccess } from '../../lib/access.mjs'
 import { createBiTools } from '../../lib/tools.mjs'
+import { resolvePeriod } from '../../lib/period.mjs'
 import { logicalToolName, splitPlanAndConclusion } from '../../lib/report.mjs'
 import { contextBlock, memoryTool, saveTurn } from '../../lib/memory.mjs'
 
@@ -11,20 +12,25 @@ Choose the chart by the question: time series -> line or area; ranking or compar
 Exception: if the user states a fact or preference they want you to remember ("recuerda", "anota", "ten presente"), call remember_fact. If that is all they ask, confirm in one sentence without ---PLAN---.`
 
 const executeInstructions = `You are a business intelligence reporting agent. The user already approved a plan (repeated below); your only job now is to execute it with real tool calls, never with prose that merely looks like a tool call or fabricated data.
-You MUST call search_bi_catalog first using the user's business terms, then you MUST call run_bi_query to actually fetch the data through the real function-calling mechanism — writing ---RESULT--- without having called run_bi_query in this turn is forbidden. The run_bi_query metrics array is OPTIONAL and only applies to named official metrics with a required exact SQL expression (e.g. cpl, total_leads); leave it empty for ordinary aggregates over plain measure columns (e.g. SUM(impressions), SUM(spend), SUM(clicks)) — never refuse or fabricate a result just because a column is not an official metric. Never compute dates yourself: for any date range pass the run_bi_query "period" argument and filter with date BETWEEN :since AND :until ("últimos 7 días" is preset last_7d). For questions across ad networks use pauta_diaria; for enrollments use crm_leads, joined by campaign_name. Only read-only SELECT or WITH queries; prefer aggregated queries over raw unbounded detail.
+You MUST call search_bi_catalog first using the user's business terms, then you MUST call run_bi_query to actually fetch the data through the real function-calling mechanism — writing ---RESULT--- without having called run_bi_query in this turn is forbidden. The run_bi_query metrics array is OPTIONAL and only applies to named official metrics with a required exact SQL expression (e.g. cpl, total_leads); leave it empty for ordinary aggregates over plain measure columns (e.g. SUM(impressions), SUM(spend), SUM(clicks)) — never refuse or fabricate a result just because a column is not an official metric. Never compute dates yourself: for any date range pass the run_bi_query "period" argument and filter with date BETWEEN :since AND :until ("últimos 7 días" is preset last_7d). For questions across ad networks use pauta_diaria. For anything that combines spend with CRM leads or enrollments (matrículas, costo por matrícula) use pauta_crm alone: never join it or pauta_diaria with crm_leads. Use crm_leads only for CRM questions without spend (zone, city, center, degree program). Start from the verified queries of the catalog when one fits. Only read-only SELECT or WITH queries; prefer aggregated queries over raw unbounded detail.
 If the user asks for several charts, breakdowns or comparisons, call run_bi_query once per chart, each with its own title and chart type; otherwise one call is enough.
 After the last run_bi_query returns, write the exact literal marker ---RESULT--- followed by ONE short paragraph (at most 60 words) that answers the user's question directly with the key figure(s); no lists, no headings, no row counts.
-Then write the exact literal marker ---INSIGHT--- followed by the full executive summary in markdown: a '### Resumen' paragraph, '### Cifras clave' as bullets with '**label:** value', '### Fuentes y filtros' (sources, filters, period), and '### Advertencias' only if there are warnings. Never mention how many rows were returned. Write everything in Spanish with currency and percentages formatted. Never invent rows, columns, joins, metrics, or figures — every number must come from the tool results.`
+Then write the exact literal marker ---INSIGHT--- followed by the full executive summary in markdown: a '### Resumen' paragraph, '### Cifras clave' as bullets with '**label:** value', '### Fuentes y filtros' (sources, filters, period), and '### Advertencias' only if there are warnings. Never mention how many rows were returned. Write everything in Spanish. Money is always written as US$ 1.234,56 (never "$" alone nor "USD"). Never invent rows, columns, joins, metrics, or figures — every number must come from the tool results.`
 
 const encoder = new TextEncoder()
 
 // Un usuario restringido solo consulta lo suyo: el agente debe decirlo en vez de presentar totales como globales.
 const scopeNote = (access) => (access ? `\nThis user only has access to: ${access.scopes.map((s) => `${s.network} (${s.account === '*' ? 'all accounts' : s.account})`).join(', ') || 'nothing'}. Query results are already restricted to that; say so in the answer and never present them as company-wide totals.` : '')
 
+// El periodo de la barra llega aparte de la pregunta; las fechas las calcula el servidor.
+const periodNote = ({ since, until }) => `\nThe user's selected period is ${since} to ${until}. Unless the question states another one, pass period {"preset":"custom","since":"${since}","until":"${until}"} and mention those dates.`
+
+const redNote = (red) => (red ? `\nThe user is filtering by the ad network "${red}". Unless the question asks for other networks, restrict spend queries to it (pauta_diaria: network = '${red}'; pauta_crm: networks LIKE '%${red}%') and say so.` : '')
+
 function buildAgent(instructions, onReport, extraTools, limits) {
   return createFxEngine({
     ...engineOptions(),
-    instructions: withBusinessContext(instructions + scopeNote(limits.access)),
+    instructions: withBusinessContext(instructions + periodNote(limits.period) + redNote(limits.red) + scopeNote(limits.access)),
     tools: [...createBiTools(onReport, limits), ...extraTools],
   })
 }
@@ -44,10 +50,18 @@ export async function POST({ request, locals }) {
 
   if (!prompt || prompt.length > 2000) return Response.json({ error: 'Escribe una pregunta de 1 a 2.000 caracteres.' }, { status: 400 })
   if (decision && !plan) return Response.json({ error: 'Falta el plan aprobado.' }, { status: 400 })
+  let period, red
+  try {
+    const { since, until } = resolvePeriod(body?.period?.periodo, body?.period ?? {})
+    period = { since, until }
+    if (['meta', 'tiktok', 'linkedin', 'x'].includes(body?.period?.red)) red = body.period.red
+  } catch (error) {
+    return Response.json({ error: error.message }, { status: 400 })
+  }
   const config = getAgentConfig()
   if (!config.apiKey) return Response.json({ error: 'Configura la clave del modelo en Configurar agente antes de usar el agente.' }, { status: 503 })
   // Límites de ESTA petición; el acceso se captura aquí porque las herramientas pueden correr fuera de su contexto.
-  const limits = { domains: config.domains, rows: config.previewRows, access: currentAccess() }
+  const limits = { domains: config.domains, rows: config.previewRows, access: currentAccess(), period, red }
 
   const stream = new ReadableStream({
     async start(controller) {

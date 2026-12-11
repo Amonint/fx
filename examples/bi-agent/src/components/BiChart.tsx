@@ -27,7 +27,7 @@ type Report = {
 }
 
 function formatValue(value: unknown) {
-  return typeof value === 'number' ? value.toLocaleString('es') : String(value ?? '')
+  return typeof value === 'number' ? value.toLocaleString('es-EC') : String(value ?? '')
 }
 
 export default function BiChart({ report }: { report: Report }) {

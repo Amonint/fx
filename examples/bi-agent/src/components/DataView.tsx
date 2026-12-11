@@ -1,7 +1,6 @@
 import DemoBadge from './DemoBadge'
 import ExportView from './ExportView'
 import IntegrationsView from './IntegrationsView'
-import PeriodPicker from './PeriodPicker'
 import SchedulesView from './SchedulesView'
 import SyncView from './SyncView'
 import { useUser } from './session'
@@ -54,7 +53,6 @@ function CrossView({ query }: { query: Query }) {
       <div className="space-y-2">
         <h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">Cruce pauta y CRM {data?.demo && <DemoBadge />}</h1>
         <p className="text-muted-foreground text-sm">Las campañas se emparejan por nombre exacto. Estas no tienen pareja; la lista es de solo lectura.</p>
-        <PeriodPicker query={query} />
         {viewer && <p className="text-muted-foreground text-sm">Ves solo las campañas de las redes y cuentas que tienes asignadas.</p>}
       </div>
       {error && <p role="alert" className="text-destructive text-sm">No se pudo cargar el cruce: {error}</p>}

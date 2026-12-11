@@ -4,7 +4,7 @@ import EChartFrame from './charts/EChartFrame'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 
 function formatValue(value: unknown) {
-  return typeof value === 'number' ? value.toLocaleString() : String(value ?? '')
+  return typeof value === 'number' ? value.toLocaleString('es-EC') : String(value ?? '')
 }
 
 export default function InsightCard({

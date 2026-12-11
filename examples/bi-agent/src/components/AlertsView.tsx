@@ -57,8 +57,8 @@ export default function AlertsView() {
       ))}
       {user?.role !== 'viewer' && (
         <form onSubmit={save} className="flex flex-wrap items-end gap-3">
-          <label className="text-muted-foreground flex flex-col text-xs">CPL máximo (USD)<input name="cplMax" type="number" min="0.01" step="any" required defaultValue={data.thresholds.cplMax} className={input} /></label>
-          <label className="text-muted-foreground flex flex-col text-xs">Gasto sin leads (USD)<input name="minSpendNoLeads" type="number" min="0.01" step="any" required defaultValue={data.thresholds.minSpendNoLeads} className={input} /></label>
+          <label className="text-muted-foreground flex flex-col text-xs">CPL máximo (US$)<input name="cplMax" type="number" min="0.01" step="any" required defaultValue={data.thresholds.cplMax} className={input} /></label>
+          <label className="text-muted-foreground flex flex-col text-xs">Gasto sin leads (US$)<input name="minSpendNoLeads" type="number" min="0.01" step="any" required defaultValue={data.thresholds.minSpendNoLeads} className={input} /></label>
           <Button type="submit" size="sm">Guardar umbrales</Button>
         </form>
       )}

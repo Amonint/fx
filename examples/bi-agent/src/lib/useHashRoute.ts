@@ -4,7 +4,7 @@ import { canonicalHash, parseHash, type Query, type Route } from './model.mjs'
 export type { Route }
 export { NETWORK_NAMES as networkNames } from './model.mjs'
 
-// Último periodo visto: los enlaces que no lo traen lo recuperan, así persiste en la URL.
+// Último periodo y red vistos: los enlaces que no los traen los recuperan, así persisten en la URL.
 let kept: Query = {}
 
 // Redirige las rutas antiguas sin añadir una entrada al historial.
@@ -12,8 +12,8 @@ function read(): Route {
   const next = canonicalHash(window.location.hash, kept)
   if (next !== window.location.hash) window.history.replaceState(null, '', next)
   const route = parseHash(next)
-  const { periodo, since, until } = route.query
-  kept = { periodo, since, until }
+  const { periodo, since, until, red } = route.query
+  kept = { periodo, since, until, red }
   return route
 }
 

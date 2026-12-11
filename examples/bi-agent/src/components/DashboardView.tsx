@@ -96,7 +96,6 @@ export default function DashboardView({ query, red, match }: { query: string; re
       <p className="text-muted-foreground text-xs">
         Cruzan con el CRM {money(coverage.spendMatched)} de {money(coverage.spendTotal)} ({percent(coverage.spendMatched, coverage.spendTotal)}). Los costos usan solo esas campañas.
         {red && data.campaigns.some((c) => c.network === 'varias') && ' Las campañas presentes en varias redes se cuentan completas.'}
-        {red === 'x' && ' Las campañas de X en pausa no se suman: la pauta unificada solo cuenta campañas activas.'}
       </p>
       <div className={cn('grid gap-4', byNetwork && 'lg:grid-cols-2')}>
         <Panel title="¿Cómo van la inversión y los leads?" question="Por día; los leads CRM por fecha de ingreso." option={trend} height={280} />
