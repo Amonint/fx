@@ -22,7 +22,7 @@ export function useJson<T>(url: string | null) {
   return state.url === url ? state : { url, data: null, error: null }
 }
 
-type Rank = { name: string | number; leads: number; enrollments: number }
+type Rank = { name: string | number; leads: number; contacted: number; registered: number; enrollments: number }
 type Data = {
   stages: { leads: number; contacted: number; registered: number; enrolled: number; discarded: number }
   rankings: Record<'zona' | 'ciudad' | 'carrera' | 'centro', Rank[]>
@@ -55,8 +55,7 @@ export default function AdmissionsView() {
           <ol className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {STAGES.map(([key, name], i) => (
               <li key={key} className="border-border bg-surface relative rounded-xl border p-4">
-                {/* ponytail: el CRM no desglosa contactados ni inscritos; sin detalle no hay enlace. */}
-                {(key === 'leads' || key === 'enrolled') && <button type="button" aria-label={`${name}: ver el desglose`} onClick={() => showDetail('admisiones-desglose')} className="hover:bg-subtle/40 absolute inset-0 rounded-xl" />}
+                <button type="button" aria-label={`${name}: ver el desglose`} onClick={() => showDetail('admisiones-desglose')} className="hover:bg-subtle/40 absolute inset-0 rounded-xl" />
                 <p className="text-muted-foreground text-xs">{name}</p>
                 <p className="text-foreground text-2xl font-semibold tabular-nums">{count(data.stages[key])}</p>
                 <p className="text-muted-foreground text-xs">{i ? `${percent(data.stages[key], data.stages[STAGES[i - 1][0]])} de ${STAGES[i - 1][1].toLowerCase()}` : 'ingresados'}</p>
@@ -77,12 +76,12 @@ export default function AdmissionsView() {
             <p className="text-muted-foreground text-xs">El CRM de demostración asigna zona, ciudad, programa y centro al azar: no saques conclusiones de este reparto.</p>
             {data.rankings[dimension].length ? (
               <div className="max-h-112 overflow-auto">
-                <Table>
-                  <TableHeader><TableRow>{[label, 'Leads CRM', 'Matrículas', 'Tasa'].map((h, i) => <TableHead key={h} className={i ? 'text-right' : ''}>{h}</TableHead>)}</TableRow></TableHeader>
+                <Table className="max-md:text-xs max-md:[&_td]:px-1 max-md:[&_th]:px-1">
+                  <TableHeader><TableRow>{[label, 'Leads', 'Contact.', 'Inscr.', 'Matríc.', 'Tasa'].map((h, i) => <TableHead key={h} className={i ? 'text-right' : ''}>{h}</TableHead>)}</TableRow></TableHeader>
                   <TableBody>{data.rankings[dimension].map((r) => (
                     <TableRow key={r.name}>
                       <TableCell className="font-medium whitespace-normal">{dimension === 'zona' ? `Zona ${r.name}` : r.name}</TableCell>
-                      {[count(r.leads), count(r.enrollments), percent(r.enrollments, r.leads)].map((v, i) => <TableCell key={i} className="text-right tabular-nums whitespace-nowrap">{v}</TableCell>)}
+                      {[count(r.leads), count(r.contacted), count(r.registered), count(r.enrollments), percent(r.enrollments, r.leads)].map((v, i) => <TableCell key={i} className="text-right tabular-nums whitespace-nowrap">{v}</TableCell>)}
                     </TableRow>
                   ))}</TableBody>
                 </Table>

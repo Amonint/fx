@@ -131,3 +131,12 @@ test('red y periodo viajan entre áreas; «todas» quita la red', async () => {
   assert.equal(canonicalHash('#/campanas?red=x', keep), '#/campanas?red=x&periodo=last_7d')
   assert.equal(canonicalHash('#/campanas?red=todas', keep), '#/campanas?periodo=last_7d')
 })
+
+test('el desglose de Admisiones suma lo mismo que cada etapa', async () => {
+  const { crmSummary } = await import('../src/lib/crmSummary.mjs')
+  const { stages, rankings } = crmSummary({ preset: 'last_7d' })
+  for (const rows of Object.values(rankings)) {
+    const total = (key) => rows.reduce((sum, r) => sum + r[key], 0)
+    assert.deepEqual([total('leads'), total('contacted'), total('registered'), total('enrollments')], [stages.leads, stages.contacted, stages.registered, stages.enrolled])
+  }
+})
