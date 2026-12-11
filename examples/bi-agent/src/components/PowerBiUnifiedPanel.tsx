@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import BrandLogo from './BrandLogo'
+import { count, dateRange, when } from '@/lib/format.mjs'
 import { cn } from '@/lib/utils'
 
 type Spec = { dataset: string; fields: string[]; networks: string[]; crm: boolean; datePreset: string; structure: string; format: string }
@@ -107,7 +108,7 @@ export default function PowerBiUnifiedPanel({ token }: { token: string | null })
       {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
       {preview && !error && (
         <div className="space-y-1.5">
-          <p className="text-sm font-medium">Vista previa <span className="text-muted-foreground font-normal">· {preview.total.toLocaleString('es-EC')} filas del {preview.since} al {preview.until}</span></p>
+          <p className="text-sm font-medium">Vista previa <span className="text-muted-foreground font-normal">· {count(preview.total)} filas · {dateRange(preview)}</span></p>
           <div className="max-h-72 overflow-auto rounded-lg border">
             <table className="w-full text-xs">
               <thead className="bg-subtle sticky top-0"><tr>{preview.headers.map((h) => <th key={h} className="px-2 py-1.5 text-left font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
@@ -135,8 +136,8 @@ export default function PowerBiUnifiedPanel({ token }: { token: string | null })
           <ul className="divide-border max-h-48 divide-y overflow-auto rounded-lg border text-xs">
             {config.pulls.map((p) => (
               <li key={p.at} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                <span>{new Date(p.at).toLocaleString('es-EC')}</span>
-                <span className="text-muted-foreground">{p.rows.toLocaleString('es-EC')} filas · {p.format.toUpperCase()}{p.demo && ' · demostración'}</span>
+                <span>{when(p.at)}</span>
+                <span className="text-muted-foreground">{count(p.rows)} filas · {p.format.toUpperCase()}{p.demo && ' · demostración'}</span>
               </li>
             ))}
           </ul>
