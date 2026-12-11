@@ -6,7 +6,7 @@ import { openDatabase } from './database.mjs'
 
 export const COOKIE = 'bi_session'
 export const SESSION_SECONDS = 7 * 24 * 3600
-export const NETWORKS = ['meta', 'instagram', 'tiktok', 'linkedin', 'x']
+export const NETWORKS = ['meta', 'google', 'instagram', 'tiktok', 'linkedin', 'x']
 const derive = promisify(scrypt)
 const sha = (value) => createHash('sha256').update(value).digest('hex')
 const bad = (message, status = 400) => Object.assign(new Error(message), { status })

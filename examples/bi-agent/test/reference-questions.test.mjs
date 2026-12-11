@@ -20,23 +20,23 @@ seedDatabase(process.env.BI_SQLITE_PATH)
 test.after(() => rmSync(dir, { recursive: true, force: true }))
 
 const EXPECTED = [
-  [['linkedin', 18613.43], ['meta', 21776.6], ['tiktok', 7804.89], ['x', 38831.39]],
-  [['linkedin', 0], ['meta', 358], ['tiktok', 215], ['x', null]],
-  [[19.8988]],
-  [['linkedin', 0.6433], ['meta', 1.9779], ['tiktok', 1.7199], ['x', 2.7992]],
-  [['linkedin', 5.3838], ['meta', 0.8039], ['tiktok', 0.335], ['x', 0.2962]],
-  [['MKT MAD 2026-1 PREGRADO', 14.734], ['MKT MEL 2026-1 HOMOLOGACION', 19.5156], ['MKT MEL 2026-1 POSGRADOS', 15.849]],
+  [['google',2870.69],['linkedin',18613.43],['meta',21776.6],['tiktok',7804.89],['x',38831.41]],
+  [['google',150],['linkedin',0],['meta',282],['tiktok',215],['x',null]],
+  [[16.7648]],
+  [['google',2.1575],['linkedin',0.6433],['meta',1.8747],['tiktok',1.7199],['x',2.7992]],
+  [['google',0.4131],['linkedin',5.3838],['meta',0.8181],['tiktok',0.335],['x',0.2962]],
+  [['MKT MAD 2026-1 PREGRADO',14.734],['MKT MEL 2026-1 HOMOLOGACION',19.5156],['MKT MEL 2026-1 POSGRADOS',15.849]],
   [[7]],
-  [['MKT MEL 2026-1 HOMOLOGACION', 18.7353]],
-  [['MKT MEL 2026-1 TECNOLOGIAS', 30827.38], ['MKT MEL 2026-1 BECAS', 29774.3], ['MKT MEL 2026-1 CASA ABIERTA', 27759.72]],
-  [[5947, 758]],
-  [[1, 85], [2, 129], [3, 120], [4, 116], [5, 89], [6, 111], [7, 108]],
-  [['Derecho', 280], ['Psicología', 263], ['Tecnologías de la Información', 257]],
-  [['contactado', 502], ['descartado', 289], ['inscrito', 271], ['matriculado', 216], ['nuevo', 409]],
-  [['MKT MAD 2026-1 PREGRADO', 128.57], ['MKT MEL 2026-1 HOMOLOGACION', 159.11], ['MKT MEL 2026-1 POSGRADOS', 138.55]],
-  [['MKT MAD 2025-2 REFERIDOS'], ['MKT MEL 2026-1 FERIA LOJA'], ['MKT MEL 2026-1 HOMOLOGACIÓN']],
+  [['MKT MEL 2026-1 HOMOLOGACION',18.7353]],
+  [['MKT MEL 2026-1 TECNOLOGIAS',30827.37],['MKT MEL 2026-1 BECAS',29774.26],['MKT MEL 2026-1 CASA ABIERTA',27759.8]],
+  [[7805,116]],
+  [[1,6],[2,39],[3,11],[4,8],[5,3],[6,26],[7,23]],
+  [['Derecho',119],['Tecnologías de la Información',74],['Maestría en Educación',71]],
+  [['contactado',1193],['descartado',294],['inscrito',90],['matriculado',10],['nuevo',698]],
+  [['MKT MAD 2026-1 PREGRADO',751.34],['MKT MEL 2026-1 HOMOLOGACION',1576.67],['MKT MEL 2026-1 POSGRADOS',1115.01]],
+  [['MKT MAD 2025-2 REFERIDOS'],['MKT MEL 2026-1 FERIA LOJA'],['MKT MEL 2026-1 HOMOLOGACIÓN'],['Sin atribución']],
   [['MKT MAD 2026-1 MARCA']],
-  [[1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]],
+  [[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[7,2]],
 ]
 
 const run = async (sql, preset) => (await queryDatabase(sql, preset ? resolveDatePreset(preset) : undefined)).rows

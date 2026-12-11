@@ -1,7 +1,7 @@
 // Modelo común de la interfaz: redes, áreas, rutas y quién ve qué. Sin dependencias del servidor ni de React.
 import { DEFAULT_PERIOD } from './period.mjs'
 
-export const NETWORK_NAMES = { meta: 'Meta Ads', instagram: 'Instagram', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
+export const NETWORK_NAMES = { meta: 'Meta Ads', google: 'Google Ads', instagram: 'Instagram', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
 
 export const AREAS = [
   { id: 'panel', label: 'Panel' }, { id: 'campanas', label: 'Campañas' }, { id: 'admisiones', label: 'Admisiones' },

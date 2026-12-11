@@ -56,7 +56,7 @@ function seedGoals(db, today) {
   const meta = past.filter((c) => c.network === 'meta' && c.leads > 0)
   meta.forEach((c, i) => goal({ network: 'meta', campaign_name: c.campaign_name, metric: 'leads', target: monthly(c.leads, [1.25, 1, 0.8][i % 3]) }))
   if (meta[0]) goal({ network: 'meta', campaign_name: meta[0].campaign_name, metric: 'cpl', target: Math.round(meta[0].cpl * 0.9 * 100) / 100 })
-  for (const [network, factor] of [['meta', 1], ['tiktok', 1.2], ['linkedin', 0.85]]) {
+  for (const [network, factor] of [['meta', 1], ['google', 1.1], ['tiktok', 1.2], ['linkedin', 0.85]]) {
     const spend = past.filter((c) => c.network === network).reduce((s, c) => s + c.spend, 0)
     if (spend) goal({ network, metric: 'spend', target: monthly(spend, factor) })
   }

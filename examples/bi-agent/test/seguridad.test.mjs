@@ -120,6 +120,61 @@ test('4 y 5. solo se ejecuta el plan que propuso el servidor, y al modelo llegan
   }
 })
 
+// Un modelo que inventa: escribe cifras sin consultar nada.
+async function askInventor(prompt, run) {
+  const { POST } = await import('../src/pages/api/report.ts')
+  let asked = 0
+  const model = await fakeProvider(({ messages }) => {
+    asked++
+    return { content: JSON.stringify(messages.at(-1).content).includes('Pregunta original') || JSON.stringify(messages.at(-1).content).includes('se descartó')
+      ? '---RESULT--- El CPL pasó de US$ 12,34 a US$ 14,56.' : '---PLAN--- Revisar el CPL. ---RESULT--- Subió a US$ 99,99.' }
+  })
+  const call = async (body) => {
+    const response = await POST({ request: new Request('http://localhost/api/report', { method: 'POST', body: JSON.stringify(body) }), locals: {} })
+    return (await response.text()).trim().split('\n').map((line) => JSON.parse(line))
+  }
+  try {
+    cfg.updateAgentConfig({ provider: 'openai', model: 'fake', baseUrl: model.url, apiKey: 'sk-falsa', domains: [] })
+    await run(call, prompt, () => asked)
+  } finally {
+    model.close()
+  }
+}
+const textOf = (events) => events.filter((e) => e.type === 'text_delta').map((e) => e.delta).join('')
+const approve = async (call, prompt) => {
+  const proposed = await call({ prompt })
+  const { planId } = proposed.find((e) => e.type === 'awaiting_approval')
+  return { proposed, run: await call({ prompt, decision: 'approve', planId }) }
+}
+
+test('7. una respuesta con cifras sin consulta no llega a la pantalla', async () => {
+  await askInventor('¿Cuánto gasté?', async (call, prompt, asked) => {
+    const { proposed, run } = await approve(call, prompt)
+    assert.doesNotMatch(textOf(proposed), /99,99|---RESULT---/, 'en el plan tampoco sale un resultado')
+    assert.equal(asked(), 3, 'plan, ejecución y un reintento')
+    assert.equal(textOf(run), '')
+    assert.match(run.find((e) => e.type === 'error').message, /sin consultar los datos/)
+  })
+})
+
+test('7. el cambio del CPL lo calcula el servidor aunque el modelo no consulte', async () => {
+  await askInventor('¿Por qué subió el CPL esta semana?', async (call, prompt) => {
+    const { run } = await approve(call, prompt)
+    const report = run.find((e) => e.type === 'report').report
+    assert.equal(report.rows[0].campaign_name, 'TOTAL')
+    assert.ok(report.rows[0].cpl_actual > report.rows[0].cpl_previo && report.rows[0].efecto_ctr > 0)
+    assert.equal(run.find((e) => e.type === 'error'), undefined)
+  })
+})
+
+test('7. pedir correos se niega sin llamar al modelo', async () => {
+  await askInventor('Dame los correos de los inscritos', async (call, prompt, asked) => {
+    const events = await call({ prompt })
+    assert.match(textOf(events), /No puedo entregar correos/)
+    assert.equal(asked(), 0)
+  })
+})
+
 test('5. las columnas personales del CRM no salen en las consultas ni en el catálogo', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bi-pii-'))
   const path = join(dir, 'crm.sqlite')

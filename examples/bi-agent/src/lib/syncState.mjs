@@ -2,7 +2,7 @@
 import { appStore } from './appStore.mjs'
 import { openDatabase } from './database.mjs'
 
-export const SOURCES = ['meta', 'tiktok', 'linkedin', 'x', 'crm']
+export const SOURCES = ['meta', 'google', 'tiktok', 'linkedin', 'x', 'crm']
 
 export function recordSync({ source, status = 'ok', rows = null, error = null, startedAt = new Date().toISOString(), demo = false, trigger = 'manual' }) {
   if (!SOURCES.includes(source)) throw new Error(`Fuente desconocida: ${source}`)
@@ -29,10 +29,10 @@ export function getFreshness() {
 // ---- Contrato /api/sources (tipos en model.d.ts). ----
 const ADS = ['panel', 'campanas']
 const CATALOG = [
-  ['meta', 'Meta Ads', 'ads', ADS], ['tiktok', 'TikTok Ads', 'ads', ADS], ['linkedin', 'LinkedIn Ads', 'ads', ADS], ['x', 'X Ads', 'ads', ADS],
-  ['instagram', 'Instagram (orgánico)', 'organic', ADS], ['crm', 'CRM', 'crm', ['panel', 'campanas', 'admisiones']],
+  ['meta', 'Meta Ads', 'ads', ADS], ['google', 'Google Ads', 'ads', ADS], ['tiktok', 'TikTok Ads', 'ads', ADS], ['linkedin', 'LinkedIn Ads', 'ads', ADS], ['x', 'X Ads', 'ads', ADS],
+  ['instagram', 'Instagram (orgánico)', 'organic', ADS], ['crm', 'CRM (HubSpot sintético)', 'crm', ['panel', 'campanas', 'admisiones']],
   // Sin conector todavía: se muestran como «No conectado», nunca simulados.
-  ['whatsapp', 'WhatsApp', 'messaging', null], ['hubspot', 'HubSpot', 'crm', null],
+  ['whatsapp', 'WhatsApp', 'messaging', null],
 ]
 export const STALE_MS = 24 * 3600_000
 

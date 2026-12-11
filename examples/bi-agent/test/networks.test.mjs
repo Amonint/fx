@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs'
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const { AREAS, NETWORK_NAMES, canonicalHash } = await import('../src/lib/model.mjs')
-const NETWORKS = ['meta', 'instagram', 'tiktok', 'linkedin', 'x']
+const NETWORKS = ['meta', 'google', 'instagram', 'tiktok', 'linkedin', 'x']
 
 test('redes consistentes entre model y frontend-mapping; la red es un filtro de Campañas', () => {
   const mapping = read('docs/api-contracts/frontend-mapping.md')
@@ -16,7 +16,7 @@ test('redes consistentes entre model y frontend-mapping; la red es un filtro de 
 })
 
 test('cada red con contrato tiene doc, mock y test', () => {
-  const files = { meta: ['docs/api-contracts/meta.md', 'src/lib/mock/meta-ads.mjs'], instagram: ['docs/api-contracts/instagram.md', 'src/lib/mock/instagram.mjs', 'test/mock-instagram.test.mjs'], tiktok: ['docs/api-contracts/tiktok.md', 'src/lib/mock/tiktok-ads.mjs', 'test/mock-tiktok.test.mjs'], linkedin: ['docs/api-contracts/linkedin.md', 'src/lib/mock/linkedin-ads.mjs', 'test/mock-linkedin.test.mjs'], x: ['docs/api-contracts/x.md', 'src/lib/mock/x-ads.mjs', 'test/mock-x.test.mjs'] }
+  const files = { google: ['docs/api-contracts/google.md', 'src/lib/mock/ad-sources.mjs'], meta: ['docs/api-contracts/meta.md', 'src/lib/mock/meta-ads.mjs'], instagram: ['docs/api-contracts/instagram.md', 'src/lib/mock/instagram.mjs', 'test/mock-instagram.test.mjs'], tiktok: ['docs/api-contracts/tiktok.md', 'src/lib/mock/tiktok-ads.mjs', 'test/mock-tiktok.test.mjs'], linkedin: ['docs/api-contracts/linkedin.md', 'src/lib/mock/linkedin-ads.mjs', 'test/mock-linkedin.test.mjs'], x: ['docs/api-contracts/x.md', 'src/lib/mock/x-ads.mjs', 'test/mock-x.test.mjs'] }
   for (const list of Object.values(files)) for (const f of list) assert.ok(existsSync(new URL(`../${f}`, import.meta.url)), f)
 })
 

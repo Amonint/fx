@@ -5,7 +5,7 @@ import { crossPautaCrm } from './crm.mjs'
 import { resolveDatePreset, DATE_PRESETS } from './export-catalog.mjs'
 import { toLong } from './exportRunner.mjs'
 
-export const NETWORKS = [['meta', 'Meta Ads'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads']]
+export const NETWORKS = [['meta', 'Meta Ads'], ['google', 'Google Ads'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads']]
 export const FORMATS = ['csv', 'json', 'xlsx']
 export const PRESETS = DATE_PRESETS.filter((p) => p.value !== 'custom') // un feed necesita un rango relativo
 
@@ -25,9 +25,10 @@ export const DATASETS = [
   {
     value: 'cruce', label: 'Cruce por campaña', description: 'Una fila por campaña con inversión, leads, matrículas y costo por matrícula.',
     fields: [
-      dim('campaign_name', 'Campaña'), dim('networks', 'Redes'), dim('match', 'Cruce'),
+      dim('campaign_name', 'Campaña'), dim('networks', 'Redes'), dim('match', 'Cruce'), dim('atribuible', 'Cuenta para costos (1/0)'),
       metric('spend', 'Inversión'), metric('impressions', 'Impresiones'), metric('clicks', 'Clics'), metric('platform_leads', 'Leads de la red'), metric('cpl', 'CPL'),
-      metric('crm_leads', 'Leads en CRM'), metric('enrollments', 'Matrículas'), metric('cost_per_crm_lead', 'Costo por lead CRM'), metric('cost_per_enrollment', 'Costo por matrícula'),
+      metric('crm_leads', 'Leads en CRM'), metric('qualified', 'Leads calificados'), metric('applicants', 'Postulantes'), metric('enrollments', 'Matrículas'),
+      metric('cost_per_crm_lead', 'Costo por lead CRM'), metric('cost_per_qualified', 'Costo por lead calificado'), metric('cost_per_applicant', 'Costo por postulante'), metric('cost_per_enrollment', 'Costo por matrícula'),
     ],
   },
 ]
@@ -75,7 +76,7 @@ function dailyRows(spec, dataset, since, until) {
   if (spec.crm) {
     const onlySelected = spec.networks.length < NETWORKS.length ? `AND campaign_name IN (SELECT campaign_name FROM pauta_diaria WHERE network IN (${nets}))` : ''
     parts.push(`SELECT date, 'crm', NULL, NULL, campaign_name, NULL, NULL, zona, ciudad, centro, carrera,
-      NULL, NULL, NULL, NULL, 1, estado = 'matriculado' FROM crm_leads WHERE date BETWEEN :since AND :until ${onlySelected}`)
+      NULL, NULL, NULL, NULL, 1, enrolled FROM crm_leads WHERE date BETWEEN :since AND :until ${onlySelected}`)
   }
   const select = [...dims, ...metrics.map((m) => `ROUND(SUM(${m}), 2) AS ${m}`)].join(', ')
   const group = dims.length ? `GROUP BY ${dims.join(', ')}` : ''
@@ -99,7 +100,7 @@ export function runUnified(spec, now) {
     const all = spec.networks.length === NETWORKS.length
     rows = crossPautaCrm({ since, until, networks: all ? undefined : spec.networks })
       .filter((r) => spec.crm || r.match !== 'solo_crm')
-      .map((r) => Object.fromEntries(spec.fields.map((f) => [f, spec.crm || !/crm|enrol/.test(f) ? r[f] : null])))
+      .map((r) => Object.fromEntries(spec.fields.map((f) => [f, spec.crm || !/crm|enrol|qualified|applicant|atribuible/.test(f) ? r[f] : null])))
   }
   let headers = spec.fields
   if (spec.structure === 'long') {

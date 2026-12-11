@@ -113,7 +113,7 @@ test('filtro de red: solo campañas de esas redes, sin las que existen solo en e
 test('una campaña presente en varias redes va a «varias redes» y no se duplica', () => {
   const day = addDays(ecuadorToday(), -2)
   const db = new DatabaseSync(process.env.BI_SQLITE_PATH)
-  db.prepare('INSERT INTO pauta_redes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(day, 'tiktok', 'demo', 'MKT MAD 2026-1 PREGRADO', 'conjunto', 'anuncio', 100, 1000, 10, 1, null)
+  db.prepare("INSERT INTO pauta_redes (date, network, account_name, campaign_name, adset_name, ad_name, spend, impressions, clicks, leads, objective, campaign_id, adset_id, ad_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'c1', 's1', 'a1')").run(day, 'tiktok', 'demo', 'MKT MAD 2026-1 PREGRADO', 'conjunto', 'anuncio', 100, 1000, 10, 1, null)
   db.close()
   try {
     const o = overview({ periodo: 'last_30d' })
@@ -137,10 +137,10 @@ test('/api/sources: estado, antigüedad de más de 24 h, error y fuentes sin con
   const by = (list) => Object.fromEntries(list.map((s) => [s.id, s]))
   const now = Date.now()
   const fresh = by(listSources({ now }))
-  assert.deepEqual(Object.keys(fresh), ['meta', 'tiktok', 'linkedin', 'x', 'instagram', 'crm', 'whatsapp', 'hubspot'])
+  assert.deepEqual(Object.keys(fresh), ['meta', 'google', 'tiktok', 'linkedin', 'x', 'instagram', 'crm', 'whatsapp'])
   assert.deepEqual(Object.keys(fresh.meta), ['id', 'name', 'kind', 'status', 'demo', 'dataThrough', 'error', 'usedIn'])
   assert.equal(fresh.meta.status, 'ok')
-  assert.deepEqual([fresh.hubspot.status, fresh.hubspot.dataThrough, fresh.hubspot.usedIn], ['not_connected', null, []])
+  assert.deepEqual([fresh.whatsapp.status, fresh.whatsapp.dataThrough, fresh.whatsapp.usedIn], ['not_connected', null, []])
   assert.equal(by(listSources({ now: now + 25 * 3600_000 })).crm.status, 'stale')
   recordSync({ source: 'meta', status: 'error', error: 'sin acceso' })
   const failed = by(listSources()).meta

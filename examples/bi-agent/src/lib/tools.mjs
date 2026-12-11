@@ -1,6 +1,7 @@
-import { assertNoSpendFanout, getMetricDefinitions, queryDatabase, searchBiCatalog } from './database.mjs'
+import { assertNoSpendFanout, getMetricDefinitions, openDatabase, queryDatabase, searchBiCatalog } from './database.mjs'
 import { PERIOD_PRESETS, resolveDatePreset } from './export-catalog.mjs'
 import { chooseChart } from './report.mjs'
+import { periodFor } from './universidad.mjs'
 
 function compactSql(value) {
   return String(value).toLowerCase().replace(/\s+/g, '')
@@ -13,6 +14,18 @@ function forModel(report) {
   const rows = report.rows.slice(0, MODEL_ROWS).map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, MODEL_CELL) : value])))
   const cut = report.rows.length > rows.length ? [`Only the first ${rows.length} of ${report.rowCount} rows are shown to you. Aggregate the query; never total these rows yourself.`] : []
   return { ...report, rows, warnings: [...report.warnings, ...cut] }
+}
+
+// Una consulta de cohorte (solo `date <= :until`) no cubre el rango pedido: arranca en la apertura de la admisión,
+// si filtra por periodo, o en el primer día con datos. Esa es la fecha que ven la pantalla y el modelo.
+function openingOf(sql, until) {
+  if (/\bdim_periodo\b/i.test(sql)) return periodFor(until).apertura
+  const db = openDatabase()
+  try {
+    return db.prepare('SELECT MIN(date) AS since FROM pauta_diaria').get().since
+  } finally {
+    db.close()
+  }
 }
 
 export function createBiTools(onReport, limits = {}) {
@@ -37,7 +50,7 @@ export function createBiTools(onReport, limits = {}) {
     inputSchema: {
       type: 'object',
       properties: {
-        sql: { type: 'string', description: 'One SQLite SELECT or WITH query without a trailing semicolon. Filter dates only with date BETWEEN :since AND :until.' },
+        sql: { type: 'string', description: 'One SQLite SELECT or WITH query without a trailing semicolon. Filter dates only with date BETWEEN :since AND :until (cohort questions may use only date <= :until).' },
         period: {
           type: 'object',
           description: 'Date range of the question. The server computes the dates and binds :since and :until. Use preset "custom" with since/until only for dates the user stated.',
@@ -68,6 +81,7 @@ export function createBiTools(onReport, limits = {}) {
         params = Object.fromEntries(Object.entries(period).filter(([key]) => new RegExp(`:${key}\\b`).test(input.sql)))
       }
       const result = await queryDatabase(input.sql, params, limits)
+      if (period && !/:since\b/.test(input.sql)) period = { ...period, since: openingOf(input.sql, period.until) }
       const selected = chooseChart(result.rows, input.chart, input.xKey, input.yKeys)
       const metricDefinitions = getMetricDefinitions(input.metrics)
       if ((input.metrics?.length || 0) !== metricDefinitions.length) throw new Error('Every requested metric must exist in the BI catalog.')

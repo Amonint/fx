@@ -3,9 +3,13 @@ import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { BREAKDOWN_FIELDS, EXPORT_FIELDS } from './export-catalog.mjs'
 import { METRICS, PAUTA_CPL, metricSql } from './metrics.mjs'
-import { addDays, ecuadorToday } from './today.mjs'
+import { ecuadorToday } from './today.mjs'
 import { currentAccess } from './access.mjs'
-import { loadPautaCrm } from './mock/pauta-crm.mjs'
+import { mockConnectors } from './connectors.mjs'
+import { loadModel } from './ingest.mjs'
+import { documentModel, VIEWS } from './semantic.mjs'
+import { META_ACCOUNT, SPAN_DAYS, TARGET_CPL } from './mock/ad-sources.mjs'
+import { mapMetaInsightRow } from './sync/metaInsightRows.mjs'
 import { buildMetaAdsMock } from './mock/meta-ads.mjs'
 import { loadMetaAds } from './mock/load-meta-ads.mjs'
 import { insertMetaRows as replaceMetaRows } from './sync/metaInsightRows.mjs'
@@ -15,7 +19,7 @@ import { runSandboxed } from './sandbox.mjs'
 
 const EXPORT_FIELD_BY_KEY = Object.fromEntries(EXPORT_FIELDS.map((f) => [f.key, f]))
 const maxRows = 500
-const NETWORK_BY_DOMAIN = { meta_ads: 'meta', tiktok: 'tiktok', linkedin: 'linkedin', x: 'x' }
+const NETWORK_BY_DOMAIN = { meta_ads: 'meta', google_ads: 'google', tiktok: 'tiktok', linkedin: 'linkedin', x: 'x' }
 const AD_NETWORKS = Object.values(NETWORK_BY_DOMAIN)
 
 // Límites del agente para UNA petición (dominios del panel y filas de vista previa). Nada de estado global.
@@ -51,8 +55,13 @@ function applyAccess(db, access) {
     meta_adsets: 'adset_id IN (SELECT adset_id FROM temp.meta_ad_insights)',
     pauta_redes: pauta,
     pauta_diaria: pauta,
-    // El CRM no tiene red: se ve lo de las campañas propias. Las que solo están en el CRM, solo el administrador.
+    // Del CRM se ve lo de las campañas propias. Lo que no tiene pauta, solo el administrador.
     crm_leads: `campaign_name IN (SELECT campaign_name FROM main.pauta_diaria WHERE ${pauta})`,
+    fact_embudo: `campaign_name IN (SELECT campaign_name FROM main.pauta_diaria WHERE ${pauta})`,
+    dim_campaign: pauta,
+    // Catálogos sin cifras. dim_periodo (metas institucionales) queda vacío para un usuario recortado.
+    dim_programa: '1',
+    dim_centro: '1',
   }
   for (const name of ['ad_accounts', 'campaigns', 'adsets', 'ads', 'ad_creatives', 'custom_audiences', 'ads_insights']) rules[name] = accountCondition(access, 'meta', 'account_id')
   const wholeNetwork = (network) => (access.scopes.some((s) => s.network === network && s.account === '*') ? '1' : '0')
@@ -71,20 +80,8 @@ export function scopePauta(db, networks, access = currentAccess()) {
   const own = access ? ` AND (${AD_NETWORKS.map((n) => `(network = '${n}' AND ${accountCondition(access, n, 'account_name')})`).join(' OR ')})` : ''
   db.exec(`DROP VIEW IF EXISTS temp.pauta_diaria; CREATE TEMP VIEW pauta_diaria AS SELECT * FROM main.pauta_diaria WHERE network IN (${list || 'NULL'})${own}`)
 }
-// Pauta y CRM ya agregados por día y campaña: el único cruce que no repite el gasto. Es una vista temporal sin esquema,
-// así lee las vistas recortadas por permisos y dominios de la petición. El CRM no tiene red: `networks` es la de la campaña.
-const PAUTA_CRM_VIEW = `CREATE TEMP VIEW pauta_crm AS
-  WITH n AS (SELECT campaign_name, group_concat(DISTINCT network) AS networks FROM pauta_diaria GROUP BY campaign_name),
-  p AS (SELECT date, campaign_name, SUM(spend) AS spend, SUM(impressions) AS impressions, SUM(clicks) AS clicks, SUM(leads) AS platform_leads
-    FROM pauta_diaria GROUP BY date, campaign_name),
-  c AS (SELECT date, campaign_name, COUNT(*) AS leads_crm, SUM(estado IN ('contactado','inscrito','matriculado')) AS contacted,
-    SUM(estado IN ('inscrito','matriculado')) AS registered, SUM(estado = 'matriculado') AS enrollments
-    FROM crm_leads GROUP BY date, campaign_name)
-  SELECT date, campaign_name, n.networks, p.spend, p.impressions, p.clicks, p.platform_leads, c.leads_crm, c.contacted, c.registered, c.enrollments
-  FROM p FULL OUTER JOIN c USING (date, campaign_name) LEFT JOIN n USING (campaign_name)`
-
 // Tablas con gasto: unirlas fila a fila con otra tabla repite el importe.
-const SPEND_TABLES = new Set(['pauta_crm', 'pauta_diaria', 'pauta_redes', 'meta_ad_insights', 'meta_geo_breakdown', 'meta_platform_breakdown', 'tiktok_ads_daily', 'linkedin_ads_daily', 'x_ads_daily'])
+const SPEND_TABLES = new Set(['pauta_crm', 'ritmo_cierre', 'pauta_diaria', 'pauta_redes', 'meta_ad_insights', 'meta_geo_breakdown', 'meta_platform_breakdown', 'tiktok_ads_daily', 'linkedin_ads_daily', 'x_ads_daily'])
 // Un `SELECT DISTINCT` solo de nombres e ids del anuncio tiene una fila por anuncio: unirlo no repite nada.
 const AD_DIMENSIONS = /\(\s*select\s+distinct\s+(?:(?:ad_id|ad_name|adset_id|adset_name|campaign_id|campaign_name)\s*,?\s*)+from\s+meta_ad_insights\s*\)/g
 const CLAUSE_END = new Set(['where', 'group', 'order', 'limit', 'having', 'union', 'intersect', 'except', 'select', 'window'])
@@ -105,95 +102,12 @@ export function assertNoSpendFanout(sql) {
     else if (word === ',' && inFrom.at(-1)) joins = true
     else if (word === 'join' && words[i + 1] !== 'meta_adsets' && words[i + 1] !== 'ad_dimensions') joins = true
   })
-  if (joins || spend.size > 1 || words.includes('crm_leads')) {
+  if (joins || spend.size > 1 || words.includes('crm_leads') || words.includes('fact_embudo')) {
     throw new Error('Esta consulta puede multiplicar el gasto. Para cruzar pauta con CRM usa solo pauta_crm (ya agregada por día y campaña), sin unirla con otra tabla (su columna de leads del CRM es leads_crm). Para varias redes usa pauta_diaria; para comparar periodos usa SUM(CASE WHEN ...) sin JOIN.')
   }
 }
 
 const mutation = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|truncate)\b/i
-
-// ponytail: deterministic PRNG so the simulated dataset is stable across restarts/tests.
-function mulberry32(seed) {
-  let a = seed
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-const metaAccountId = 'act_1234567890'
-const metaCampaigns = ['MKT MEL 2026-1 POSGRADOS', 'MKT MAD 2026-1 PREGRADO', 'MKT MEL 2026-1 HOMOLOGACION']
-// ponytail: real campaigns negotiate different CPL goals with the marketing team — a flat 12.5 made every "CPL vs. objetivo" comparison meaningless.
-const targetCplByCampaign = { 'MKT MEL 2026-1 POSGRADOS': 14, 'MKT MAD 2026-1 PREGRADO': 9.5, 'MKT MEL 2026-1 HOMOLOGACION': 6 }
-const ages = ['18-24', '25-34', '35-44', '45-54']
-const genders = ['male', 'female', 'unknown']
-// ponytail: rolling window ending today so relative date presets (last_7d/last_30d/...) always have data, instead of a fixed 2026 range.
-const daySpan = 243
-
-// ponytail: real Meta Ads Insights shape (spend/impressions/reach/clicks/frequency/cpc/cpm/ctr/actions),
-// leads/conversions flattened from `actions` at seed-time the same way any ETL would when landing the API response.
-function buildMetaAdInsights() {
-  const rand = mulberry32(42)
-  const rows = []
-  let adId = 5000
-  for (const campaignName of metaCampaigns) {
-    const campaignId = `${120210000000000 + metaCampaigns.indexOf(campaignName)}`
-    const adsetCount = 2 + Math.floor(rand() * 2)
-    for (let adsetIndex = 0; adsetIndex < adsetCount; adsetIndex++) {
-      const adsetId = `${campaignId}${adsetIndex}`
-      const adsetName = `AdSet_${adsetIndex + 1}_${campaignName.split(' ').at(-1)}`
-      const inefficient = adsetIndex === 0
-      for (let adIndex = 0; adIndex < 2; adIndex++) {
-        adId++
-        const adName = `Creative_${adsetIndex + 1}_${adIndex + 1}`
-        for (let day = 0; day < daySpan; day++) {
-          const date = addDays(today(), day - (daySpan - 1))
-          const impressions = Math.round(800 + rand() * 4000)
-          const reach = Math.round(impressions * (0.55 + rand() * 0.2))
-          const frequency = Number((impressions / Math.max(reach, 1)).toFixed(2))
-          const ctr = 0.01 + rand() * 0.02
-          const clicks = Math.round(impressions * ctr)
-          const spendPerClick = 0.4 + rand() * 0.5
-          const spend = Number((clicks * spendPerClick * (inefficient ? 1.6 : 1)).toFixed(2))
-          const cpc = Number((spend / Math.max(clicks, 1)).toFixed(2))
-          const cpm = Number((spend / Math.max(impressions, 1) * 1000).toFixed(2))
-          const leadRate = inefficient ? 0.015 + rand() * 0.01 : 0.05 + rand() * 0.05
-          const leads = Math.max(0, Math.round(clicks * leadRate))
-          const conversions = Math.round(leads * (0.15 + rand() * 0.15))
-          const conversationsStarted = Math.max(0, Math.round(clicks * (0.03 + rand() * 0.04)))
-          const firstReplies = Math.round(conversationsStarted * (0.7 + rand() * 0.25))
-          const conversationsReplied = Math.round(conversationsStarted * (0.5 + rand() * 0.3))
-          const inlineLinkClicks = Math.round(clicks * (0.7 + rand() * 0.2))
-          const postReactions = Math.round(impressions * (0.01 + rand() * 0.02))
-          const postEngagement = Math.round(postReactions + clicks * (2 + rand() * 3))
-          const videoViews = Math.round(impressions * (0.1 + rand() * 0.25))
-          const actions = [
-            { action_type: 'onsite_conversion.lead_grouped', value: leads },
-            { action_type: 'offsite_conversion.fb_pixel_purchase', value: conversions },
-            { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: conversationsStarted },
-            { action_type: 'onsite_conversion.messaging_first_reply', value: firstReplies },
-            { action_type: 'onsite_conversion.messaging_conversation_replied_7d', value: conversationsReplied },
-            { action_type: 'link_click', value: inlineLinkClicks },
-            { action_type: 'post_reaction', value: postReactions },
-            { action_type: 'post_engagement', value: postEngagement },
-            { action_type: 'page_engagement', value: postEngagement },
-            { action_type: 'video_view', value: videoViews },
-          ]
-          rows.push([
-            date, metaAccountId, campaignId, campaignName, adsetId, adsetName, `${adId}`, adName,
-            spend, impressions, reach, clicks, frequency, cpc, cpm, Number((ctr * 100).toFixed(2)),
-            JSON.stringify(actions), leads, conversions, targetCplByCampaign[campaignName],
-            conversationsStarted, firstReplies, conversationsReplied,
-            inlineLinkClicks, postEngagement, videoViews,
-          ])
-        }
-      }
-    }
-  }
-  return rows
-}
 
 function createDemoDatabase() {
   const db = new DatabaseSync(':memory:')
@@ -289,23 +203,29 @@ function createDemoDatabase() {
     CREATE TABLE __bi_verified_queries (question TEXT NOT NULL, sql TEXT NOT NULL, title TEXT NOT NULL, chart TEXT NOT NULL);
   `)
 
-  const adRows = buildMetaAdInsights()
-  const insertAd = db.prepare('INSERT INTO meta_ad_insights (date, account_id, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, spend, impressions, reach, clicks, frequency, cpc, cpm, ctr, actions_json, leads, conversions, target_cpl, conversations_started, first_replies, conversations_replied, inline_link_clicks, post_engagement, video_views) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  for (const row of adRows) insertAd.run(...row)
+  // Todo entra por el contrato de conector: cada fuente entrega filas en su forma y la ingesta las normaliza.
+  const connectors = mockConnectors(today())
+  const pulled = Object.fromEntries(Object.entries(connectors).map(([id, c]) => [id, c.pull().rows]))
+  const adRows = pulled.meta.map((raw) => ({ ...mapMetaInsightRow(raw, META_ACCOUNT), account_id: META_ACCOUNT, target_cpl: TARGET_CPL[raw.campaign_name] }))
+  const columns = Object.keys(adRows[0])
+  const insertAd = db.prepare(`INSERT INTO meta_ad_insights (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)
+  db.exec('BEGIN')
+  for (const row of adRows) insertAd.run(...columns.map((c) => row[c]))
+  db.exec('COMMIT')
 
   // Una sola fuente para Meta: el panel (mock de Graph) se construye a partir de estas filas, y las tablas de
   // desglose que usan el chat y la exportación salen de ese mismo mock.
   const facts = adRows.map((r) => ({
-    date: r[0], campaignName: r[3], adsetId: r[4], adsetName: r[5], adId: r[6], spend: r[8], impressions: r[9], reach: r[10], clicks: r[11],
-    leads: r[17], conversions: r[18], started: r[20], firstReplies: r[21], replied: r[22], inline: r[23], postEngagement: r[24], videoViews: r[25],
+    date: r.date, campaignName: r.campaign_name, adsetId: r.adset_id, adsetName: r.adset_name, adId: r.ad_id, spend: r.spend, impressions: r.impressions, reach: r.reach, clicks: r.clicks,
+    leads: r.leads, conversions: r.conversions, started: r.conversations_started, firstReplies: r.first_replies, replied: r.conversations_replied, inline: r.inline_link_clicks, postEngagement: r.post_engagement, videoViews: r.video_views,
   }))
-  loadMetaAds(db, buildMetaAdsMock({ days: daySpan, facts }))
+  loadMetaAds(db, buildMetaAdsMock({ days: SPAN_DAYS, facts }))
   db.exec(`
     INSERT INTO meta_audience_breakdown (date, campaign_id, ad_id, age, gender, impressions, clicks, reach, leads)
       SELECT date_start, campaign_id, ad_id, age, gender, impressions, clicks, reach, actions_lead FROM ads_insights WHERE breakdown_set = 'age,gender';
     INSERT INTO meta_geo_breakdown (date, campaign_id, ad_id, country, region, city, impressions, clicks, spend, reach, leads)
       SELECT date_start, campaign_id, ad_id, country, region,
-        CASE region WHEN 'Pichincha' THEN 'Quito' WHEN 'Guayas' THEN 'Guayaquil' WHEN 'Azuay' THEN 'Cuenca' WHEN 'Bogotá D.C.' THEN 'Bogotá' WHEN 'Antioquia' THEN 'Medellín' WHEN 'Jalisco' THEN 'Guadalajara' WHEN 'Florida' THEN 'Miami' ELSE region END,
+        CASE region WHEN 'Pichincha' THEN 'Quito' WHEN 'Guayas' THEN 'Guayaquil' WHEN 'Azuay' THEN 'Cuenca' WHEN 'Manabí' THEN 'Portoviejo' WHEN 'El Oro' THEN 'Machala' WHEN 'Tungurahua' THEN 'Ambato' WHEN 'Imbabura' THEN 'Ibarra' ELSE region END,
         impressions, clicks, spend, reach, actions_lead FROM ads_insights WHERE breakdown_set = 'region';
     INSERT INTO meta_platform_breakdown (date, campaign_id, ad_id, device_platform, publisher_platform, impressions, clicks, spend, leads)
       SELECT date_start, campaign_id, ad_id, device_platform, publisher_platform, impressions, clicks, spend, actions_lead FROM ads_insights WHERE breakdown_set = 'publisher_platform,device_platform';
@@ -316,7 +236,7 @@ function createDemoDatabase() {
         targeting, optimization_goal, billing_event, attribution_spec FROM adsets;
   `)
 
-  loadInstagram(db, buildInstagramMock({ days: daySpan }))
+  loadInstagram(db, buildInstagramMock({ days: SPAN_DAYS }))
 
   db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('meta_ad_insights', 'Daily Meta Ads Insights per ad — mirrors GET /{ad-account-id}/insights fields (spend, impressions, reach, clicks, frequency, cpc, cpm, ctr, actions).', 'meta_ads')
   db.prepare('INSERT INTO __bi_tables (name, description, domain) VALUES (?, ?, ?)').run('meta_audience_breakdown', 'Meta Ads Insights with breakdowns=[age,gender] per ad/day.', 'meta_ads')
@@ -521,15 +441,9 @@ function createDemoDatabase() {
   verifiedQuery.run('total profile links taps on instagram', 'SELECT SUM(profile_links_taps) AS profile_links_taps FROM instagram_account_insights', 'Toques en enlaces del perfil en el periodo (Instagram)', 'kpi')
   verifiedQuery.run('reach of video vs image posts on instagram', "SELECT media_type, AVG(reach) AS reach FROM instagram_media_insights WHERE media_type IN ('VIDEO','IMAGE') GROUP BY media_type", 'Alcance promedio: video vs. imagen (Instagram)', 'bar')
 
-  loadPautaCrm(db, today())
-
-  // Pauta entre redes y CRM
-  verifiedQuery.run('inversion leads y cpl por red', `SELECT network, SUM(spend) AS spend, SUM(leads) AS leads, ${PAUTA_CPL} AS cpl FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY network ORDER BY spend DESC`, 'Inversión, leads y CPL por red', 'table')
-  verifiedQuery.run('matriculas por zona', "SELECT zona, COUNT(*) AS leads, SUM(estado = 'matriculado') AS matriculas FROM crm_leads WHERE date BETWEEN :since AND :until GROUP BY zona ORDER BY zona", 'Leads y matrículas por zona', 'bar')
-  verifiedQuery.run('costo por matricula por campaña', "SELECT campaign_name, SUM(spend) AS spend, SUM(enrollments) AS matriculas, SUM(spend) / NULLIF(SUM(enrollments),0) AS costo_por_matricula FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY campaign_name HAVING SUM(spend) IS NOT NULL AND SUM(leads_crm) IS NOT NULL ORDER BY costo_por_matricula", 'Costo por matrícula por campaña', 'table')
-  // El total usa solo campañas que cruzan, igual que el Panel.
-  verifiedQuery.run('inversion, leads del CRM, matriculas y costo por matricula en total', "WITH c AS (SELECT campaign_name, SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(enrollments) AS matriculas FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY campaign_name) SELECT SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(matriculas) AS matriculas, SUM(CASE WHEN leads_crm IS NOT NULL THEN spend END) / NULLIF(SUM(CASE WHEN spend IS NOT NULL THEN matriculas END),0) AS costo_por_matricula FROM c", 'Inversión, leads, matrículas y costo por matrícula', 'table')
-  verifiedQuery.run('inversion leads del CRM y matriculas por red', "SELECT COALESCE(CASE WHEN instr(networks, ',') THEN 'varias' ELSE networks END, 'sin pauta') AS network, SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(enrollments) AS matriculas FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY 1 ORDER BY spend DESC", 'Inversión, leads del CRM y matrículas por red', 'table')
+  const { meta, hubspot, ...ads } = pulled
+  loadModel(db, { ads, hubspot, today: today() })
+  documentModel(db)
 
   return db
 }
@@ -538,7 +452,7 @@ function createDemoDatabase() {
 // (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
 const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
 const today = () => ecuadorToday()
-const SCHEMA_VERSION = 6 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
+const SCHEMA_VERSION = 7 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
 
 function seededIsFresh(path) {
   if (!existsSync(path)) return false
@@ -557,7 +471,7 @@ function keepSyncedRows(mem, path) {
   if (!existsSync(path)) return
   const old = new DatabaseSync(path, { readOnly: true })
   try {
-    const rows = old.prepare('SELECT * FROM meta_ad_insights WHERE account_id <> ?').all(metaAccountId)
+    const rows = old.prepare('SELECT * FROM meta_ad_insights WHERE account_id <> ?').all(META_ACCOUNT)
     // `id` lo asigna la base nueva.
     if (rows.length) replaceMetaRows(mem, rows.map(({ id, ...row }) => row))
   } catch (error) {
@@ -594,7 +508,7 @@ export function openDatabase(access = currentAccess()) {
   if (!custom && !seededIsFresh(seededPath)) seedDatabase(seededPath)
   const db = new DatabaseSync(custom ? path : seededPath, { readOnly: true })
   if (access) applyAccess(db, access)
-  db.exec(PAUTA_CRM_VIEW)
+  for (const view of VIEWS) db.exec(view)
   return db
 }
 
@@ -627,6 +541,29 @@ function likeTerms(query) {
   return String(query || '').toLowerCase().split(/\s+/).map((term) => term.replace(/[^a-z0-9_áéíóúñ-]/gi, '')).filter(Boolean)
 }
 
+// Las preguntas verificadas se escriben sin tildes; se ordenan por cuántas palabras con contenido comparten.
+const STOPWORDS = new Set(['que', 'los', 'las', 'del', 'por', 'una', 'con', 'son', 'sus', 'esta', 'este', 'the', 'and'])
+const plain = (term) => term.normalize('NFD').replace(/\p{M}/gu, '')
+function rankVerified(db, terms, limit) {
+  const words = [...new Set(terms.map(plain))].filter((word) => word.length > 2 && !STOPWORDS.has(word))
+  if (!words.length) return []
+  const score = words.map(() => '(lower(question) LIKE ?)').join(' + ')
+  return db.prepare(`SELECT question, sql, title, chart FROM __bi_verified_queries WHERE ${score} > 0 ORDER BY ${score} DESC LIMIT ?`)
+    .all(...words.map((w) => `%${w}%`), ...words.map((w) => `%${w}%`), limit)
+}
+
+// La consulta verificada que mejor responde la pregunta, si comparte al menos dos palabras con ella.
+export function matchVerifiedQuery(question) {
+  const db = openDatabase()
+  try {
+    const [best] = rankVerified(db, likeTerms(question), 1)
+    const shared = best && likeTerms(question).map(plain).filter((w) => w.length > 2 && !STOPWORDS.has(w) && best.question.toLowerCase().includes(w))
+    return shared?.length > 1 ? best : null
+  } finally {
+    db.close()
+  }
+}
+
 export function searchBiCatalog(query, limit = 10, { domains } = {}) {
   const allowedDomains = agentDomains(domains)
   const terms = likeTerms(query)
@@ -642,7 +579,7 @@ export function searchBiCatalog(query, limit = 10, { domains } = {}) {
     const relationships = db.prepare(`SELECT from_table, from_column, to_table, to_column, description FROM __bi_relationships WHERE from_table IN (${placeholders}) OR to_table IN (${placeholders})`).all(...matches, ...matches)
     const metricMatches = terms.map(() => `(lower(name || ' ' || description || ' ' || expression_sql) LIKE ?)`).join(' OR ')
     const metrics = db.prepare(`SELECT name, description, expression_sql, format FROM __bi_metrics WHERE ${metricMatches} LIMIT ?`).all(...terms.map((term) => `%${term}%`), limit)
-    const verifiedQueries = db.prepare(`SELECT question, sql, title, chart FROM __bi_verified_queries WHERE ${terms.map(() => 'lower(question || \' \' || sql) LIKE ?').join(' OR ')} LIMIT ?`).all(...terms.map((term) => `%${term}%`), limit)
+    const verifiedQueries = rankVerified(db, terms, limit)
     return { tables, relationships, metrics, verifiedQueries }
   } finally {
     db.close()

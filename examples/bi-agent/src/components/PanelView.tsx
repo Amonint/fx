@@ -57,7 +57,7 @@ function Coverage({ coverage: c }: { coverage: Overview['coverage'] }) {
         <a href="#/datos/cruce" className="text-primary inline-flex items-center gap-1 text-sm font-medium underline">{money(c.spendTotal - c.spendMatched)} sin cruzar<ArrowRight className="size-4" aria-hidden /></a>
       </div>
       <progress className="accent-primary h-2 w-full" max={c.spendTotal || 1} value={c.spendMatched} aria-label="Inversión con cruce en el CRM" />
-      <p className="text-muted-foreground text-xs">Personas: {count(c.leadsMatched)} de {count(c.leadsTotal)} leads del CRM ({percent(c.leadsMatched, c.leadsTotal)}) vienen de una campaña con pauta.</p>
+      <p className="text-muted-foreground text-xs">Personas: {count(c.leadsMatched)} de {count(c.leadsTotal)} leads del CRM ({percent(c.leadsMatched, c.leadsTotal)}) vienen de una campaña con pauta. Cruce débil (solo por nombre): {count(c.leadsWeak)}. Sin atribución: {count(c.leadsUnattributed)}.</p>
     </CardContent></Card>
   )
 }
@@ -120,8 +120,10 @@ export default function PanelView({ route }: { route: Route }) {
           <Tile href="#/admisiones" label="Inscritos" value={count(data.funnel.registered)} note={`${percent(data.funnel.registered, data.funnel.leads)} de los leads CRM`} />
           <Tile href="#/admisiones" label="Matrículas" value={count(data.totals.enrolled)} note={change(data.totals.enrolled, data.previousTotals.enrolled)} className="order-first col-span-2 lg:order-none lg:col-span-1" />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Tile href="#/datos/cruce" label="Costo por lead CRM" value={money(data.totals.costPerCrmLead)} note="solo campañas que cruzan" />
+          <Tile href="#/datos/cruce" label="Costo por lead calificado" value={money(data.totals.costPerQualified)} note="solo campañas que cruzan" />
+          <Tile href="#/datos/cruce" label="Costo por postulante" value={money(data.totals.costPerApplicant)} note="solo campañas que cruzan" />
           <Tile href="#/datos/cruce" label="Costo por matrícula" value={money(data.totals.costPerEnrollment)} note="solo campañas que cruzan" />
         </div>
         <Coverage coverage={data.coverage} />

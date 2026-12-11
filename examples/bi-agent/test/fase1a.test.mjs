@@ -93,7 +93,7 @@ test('la pregunta al agente va tal cual y Ajustes no promete cifrado', () => {
 // Va al final: añade una campaña a la base.
 test('Inicio no pide revisar el CPL de una campaña que no busca leads', () => {
   const db = new DatabaseSync(process.env.BI_SQLITE_PATH)
-  db.prepare("INSERT INTO pauta_redes VALUES (?, 'tiktok', 'cuenta', 'SOLO ALCANCE', 'conjunto', 'anuncio', 9000, 100, 1, 1, 'REACH')").run(addDays(ecuadorToday(), -1))
+  db.prepare("INSERT INTO pauta_redes (date, network, account_name, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, leads, objective) VALUES (?, 'tiktok', 'cuenta', 'c1', 'SOLO ALCANCE', 's1', 'conjunto', 'a1', 'anuncio', 9000, 100, 1, 1, 'REACH')").run(addDays(ecuadorToday(), -1))
   db.close()
   assert.ok(overview({ periodo: 'last_7d' }).campaigns.some((c) => c.name === 'SOLO ALCANCE'))
   const { recommendations } = buildDailyReport({ periodo: 'last_7d' })
