@@ -15,6 +15,7 @@ const { dedupePeople, loadModel, normalizeName, normalizePhone, UNATTRIBUTED } =
 const { COSTS, costSql, METRICS, PAUTA_CPL, RATES } = await import('../src/lib/metrics.mjs')
 const { VERIFIED, VIEWS } = await import('../src/lib/semantic.mjs')
 const { resolveDatePreset } = await import('../src/lib/export-catalog.mjs')
+const { createBiTools } = await import('../src/lib/tools.mjs')
 const { asksForPersonalData } = await import('../src/lib/report.mjs')
 const { ecuadorToday } = await import('../src/lib/period.mjs')
 const { crossPautaCrm } = await import('../src/lib/crm.mjs')
@@ -225,6 +226,38 @@ test('cada pregunta de la demo recibe su consulta verificada', () => {
     ['¿Cuánto del gasto no puedo rastrear?', 'cuanto del gasto no puedo rastrear'],
   ]
   for (const [question, start] of expected) assert.ok(matchVerifiedQuery(question)?.question.startsWith(start), `${question} -> ${matchVerifiedQuery(question)?.question}`)
+})
+
+// La misma herramienta que usa el asistente, con el periodo de la barra puesto.
+async function answer(question) {
+  const { sql, title, chart } = matchVerifiedQuery(question)
+  let report
+  const preset = question.includes('semana') ? 'last_7d' : 'last_30d'
+  await createBiTools((r) => { report = r }).find((t) => t.name === 'run_bi_query').execute({ sql, title, chart, ...(/:(since|until)\b/.test(sql) ? { period: { preset } } : {}) })
+  return report
+}
+
+test('las preguntas de la demo se contestan por la herramienta del asistente', async () => {
+  const cost = await answer('¿Cuánto cuesta una matrícula por red y programa en la cohorte actual?')
+  for (const r of cost.rows) assert.ok(r.red && r.programa && r.gasto > 0 && 'matriculas' in r && r.madurez_pct >= 0)
+  assert.equal((await answer('¿Por qué subió el CPL esta semana?')).rows[1].campaign_name, STORIES.ctrDrop.campaign)
+  assert.equal((await answer('¿Qué campaña da leads baratos que no se matriculan?')).rows[0].campaign_name, STORIES.cheapLead)
+  const [best] = (await answer('¿Dónde pongo los próximos 1000 dólares?')).rows
+  assert.ok(best.muestra === 'suficiente' && best.costo_por_calificado > 0 && best.campaign_name !== STORIES.cheapLead)
+  const pace = (await answer('¿Vamos a ritmo para el cierre?')).rows.at(-1)
+  assert.ok(pace.gasto_acumulado > 0 && pace.presupuesto_a_la_fecha > 0 && pace.meta_a_la_fecha > 0 && pace.meta_matriculas > 0)
+  assert.equal((await answer('¿Qué centros no están contactando a sus leads?')).rows[0].centro, STORIES.silentCenter)
+  const trace = (await answer('¿Cuánto del gasto no puedo rastrear?')).rows
+  assert.ok(trace.some((r) => r.motivo !== 'rastreable') && Math.abs(trace.reduce((s, r) => s + r.pct_del_gasto_total, 0) - 100) < 0.5)
+})
+
+test('el periodo que se muestra es el que cubre la consulta', async () => {
+  const bar = resolveDatePreset('last_30d')
+  const cohort = await answer('¿Cuánto cuesta una matrícula por red y programa en la cohorte actual?')
+  assert.deepEqual(cohort.period, { since: periodFor(bar.until).apertura, until: bar.until })
+  const history = await answer('¿Qué campaña da leads baratos que no se matriculan?')
+  assert.equal(history.period.since, one('SELECT MIN(date) AS d FROM pauta_diaria').d)
+  assert.deepEqual((await answer('¿Qué centros no están contactando a sus leads?')).period, bar)
 })
 
 test('pedir datos personales se niega; preguntar cifras no', () => {

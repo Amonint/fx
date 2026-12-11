@@ -26,7 +26,7 @@ const encoder = new TextEncoder()
 const scopeNote = (access) => (access ? `\nThis user only has access to: ${access.scopes.map((s) => `${s.network} (${s.account === '*' ? 'all accounts' : s.account})`).join(', ') || 'nothing'}. Query results are already restricted to that; say so in the answer and never present them as company-wide totals.` : '')
 
 // El periodo de la barra llega aparte de la pregunta; las fechas las calcula el servidor.
-const periodNote = ({ since, until }) => `\nThe user's selected period is ${since} to ${until}. Unless the question states another one, pass period {"preset":"custom","since":"${since}","until":"${until}"} and mention those dates.`
+const periodNote = ({ since, until }) => `\nThe user's selected period is ${since} to ${until}. Unless the question states another one, pass period {"preset":"custom","since":"${since}","until":"${until}"} and mention the dates of the period returned by run_bi_query (cohort queries cover more than the selected range).`
 
 // La consulta verificada que corresponde a la pregunta se entrega desde el plan: sin ella el modelo elige a ciegas.
 const verifiedNote = (q) => (q ? `\nA verified query matches this question; you do not know any figure until run_bi_query returns it ("${q.title}", chart ${q.chart}). Plan and run exactly this SQL, unless the user asked for something it does not answer; if it filters with :since and :until over a weekly change, use period preset "last_7d":\n${q.sql}` : '')
