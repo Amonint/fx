@@ -1,3 +1,5 @@
+import { dateRange } from './format.mjs'
+import { resolvePeriod } from './period.mjs'
 import { splitPlanAndConclusion } from './report.mjs'
 
 const INSIGHT_MARKER = '---INSIGHT---'
@@ -56,4 +58,46 @@ export function applyEvent(state, event) {
 
 export function isFinished(state) {
   return state.done || state.awaitingApproval
+}
+
+export function analysisLabel(state) {
+  if (state.error) return 'No se pudo completar el análisis'
+  if (state.awaitingApproval) return 'Plan listo'
+  if (!state.done) return 'Analizando'
+  // Un error de herramienta ya recuperado no marca el análisis: solo cuenta el último paso.
+  return state.steps.at(-1)?.status === 'error' ? 'Análisis con errores' : 'Análisis completado'
+}
+
+// ponytail: el periodo viaja dentro de la pregunta porque /api/report no recibe otro campo; pásalo aparte cuando lo acepte.
+export function promptWithPeriod(question, query = {}, now = new Date()) {
+  let period
+  try { period = resolvePeriod(query.periodo, query, now) } catch { return question }
+  const sent = `${question}\n${MARKER} ${dateRange(period)}. Si la pregunta no indica otro, usa period custom con since=${period.since}, until=${period.until}.)`
+  return sent.length > 2000 ? question : sent
+}
+
+const MARKER = '(Periodo de la barra:'
+// Para el historial: la pregunta tal como se escribió. El título se corta a 80 caracteres, a veces a media marca.
+export function withoutPeriod(text) {
+  const at = text.lastIndexOf('\n(')
+  const tail = text.slice(at + 1)
+  return at !== -1 && (tail.startsWith(MARKER) || MARKER.startsWith(tail)) ? text.slice(0, at) : text
+}
+
+const ADS = ['meta', 'tiktok', 'linkedin', 'x']
+const META_TABLES = ['ad_accounts', 'campaigns', 'adsets', 'ads', 'ad_creatives', 'custom_audiences', 'ads_insights']
+// Tabla consultada -> fuentes de /api/sources. Lo que no es una tabla (alias de un WITH) no cuenta.
+function tableSources(table) {
+  if (table === 'pauta_diaria') return ADS
+  if (table === 'pauta_redes') return ADS.slice(1)
+  if (table === 'crm_leads') return ['crm']
+  if (META_TABLES.includes(table) || table.startsWith('meta_')) return ['meta']
+  return table.startsWith('instagram_') ? ['instagram'] : []
+}
+
+// Periodos y fuentes que de verdad usaron las consultas de una respuesta.
+export function answerContext(reports, sources) {
+  const used = new Set(reports.flatMap((report) => report.sources ?? []).flatMap(tableSources))
+  const periods = new Map(reports.filter((report) => report.period).map((report) => [`${report.period.since}/${report.period.until}`, report.period]))
+  return { periods: [...periods.values()], sources: sources.filter((source) => used.has(source.id)) }
 }

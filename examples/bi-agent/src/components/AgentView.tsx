@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { plainText } from '../lib/parseConclusion.mjs'
-import { applyEvent, initialAgentState, isFinished, parseStreamLine } from '../lib/agentStream.mjs'
+import { answerContext, applyEvent, initialAgentState, isFinished, parseStreamLine, promptWithPeriod } from '../lib/agentStream.mjs'
+import { dateRange, when } from '../lib/format.mjs'
+import type { Query, Source } from '../lib/model.mjs'
+import { useSources } from '../lib/status'
+import { setQuery } from '../lib/useHashRoute'
+import { useUser } from './session'
 import AgentOrb from './AgentOrb'
 import ApprovalCard from './ApprovalCard'
 import AgentReport from './AgentReport'
@@ -10,7 +15,7 @@ import ThinkingState from './ThinkingState'
 import { Button } from '@/components/ui/button'
 import { AIChatInput } from '@/components/ui/interactive-ai-chat-input-with-micro-interactions'
 
-const defaultQuickPrompts = [
+const quickPrompts = [
   '¿Qué anuncios superan la meta de CPL en más de 30%?',
   '¿Cuál es el CPL por país?',
   '¿Qué combinación de edad y género tiene mejor CTR?',
@@ -19,7 +24,7 @@ const defaultQuickPrompts = [
 type AgentState = ReturnType<typeof initialAgentState>
 type Message =
   | { id: string; role: 'user'; text: string }
-  | { id: string; role: 'agent'; question: string; state: AgentState; showTable: boolean }
+  | { id: string; role: 'agent'; question: string; sent: string; state: AgentState; showTable: boolean }
 
 function downloadCsv(report: { title?: string; columns: { name: string }[]; rows: Record<string, unknown>[] }) {
   const cols = report.columns.map((column) => column.name)
@@ -35,13 +40,26 @@ function downloadCsv(report: { title?: string; columns: { name: string }[]; rows
 function recommendations(report: any): RecommendationOption[] {
   if (!report?.rows?.length) return []
   return [
-    { key: 'share', label: 'Compartir reporte', body: 'Envía este reporte a otra persona o crea un enlace de solo lectura para que cualquiera pueda verlo.', cta: 'Compartir', action: <ShareDialog label={report.title || 'Reporte del agente'} /> },
+    { key: 'share', label: 'Compartir reporte', body: 'Simulado: prueba el flujo de compartir. La demo no publica enlaces ni envía correos.', cta: 'Compartir', action: <ShareDialog label={report.title || 'Reporte del agente'} /> },
     { key: 'export', label: 'Exportar CSV', body: 'Descarga los datos de este resultado como CSV.', cta: 'Exportar' },
     { key: 'table', label: 'Ver tabla completa', body: 'Muestra los datos de este resultado en una tabla debajo de la gráfica.', cta: 'Ver tabla' },
   ]
 }
 
-export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quickPrompts?: string[] }) {
+// Periodo y fuentes de las consultas que sustentan la respuesta.
+function AnswerContext({ reports, sources }: { reports: any[]; sources: Source[] }) {
+  const context = answerContext(reports, sources)
+  return (
+    <p className="text-muted-foreground text-xs">
+      Periodo consultado: {context.periods.length ? context.periods.map(dateRange).join('; ') : 'sin filtro de fechas'}
+      {context.sources.length > 0 && ` · Fuentes: ${context.sources.map((s) => `${s.name} (datos al ${when(s.dataThrough)}${s.demo ? ', demo' : ''})`).join(', ')}`}
+    </p>
+  )
+}
+
+export default function AgentView({ query }: { query: Query }) {
+  const user = useUser()
+  const sources = useSources()
   const [messages, setMessages] = useState<Message[]>([])
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
@@ -49,6 +67,9 @@ export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quic
   const conversationId = useRef('')
   conversationId.current ||= crypto.randomUUID()
   const empty = messages.length === 0
+
+  // ?q= deja la pregunta escrita; enviarla gasta modelo, así que decide la persona.
+  useEffect(() => { if (query.q) setPrompt(query.q) }, [query.q])
 
   useEffect(() => {
     if (!empty) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -97,13 +118,15 @@ export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quic
   async function send(text: string) {
     if (!text.trim() || busy) return
     setBusy(true)
+    if (query.q) setQuery({ q: undefined })
     const agentId = crypto.randomUUID()
+    const sent = promptWithPeriod(text, query)
     setMessages((previous) => [
       ...previous,
       { id: crypto.randomUUID(), role: 'user', text },
-      { id: agentId, role: 'agent', question: text, state: initialAgentState(), showTable: false },
+      { id: agentId, role: 'agent', question: text, sent, state: initialAgentState(), showTable: false },
     ])
-    await stream({ prompt: text }, agentId)
+    await stream({ prompt: sent }, agentId)
   }
 
   async function decide(message: Extract<Message, { role: 'agent' }>, decision: 'approve' | 'reject', feedback?: string) {
@@ -111,14 +134,14 @@ export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quic
     setBusy(true)
     const plan = message.state.plan
     patchAgent(message.id, (state) => ({ ...initialAgentState(), plan, steps: [], raw: state.raw }))
-    await stream({ prompt: message.question, plan, decision, feedback }, message.id)
+    await stream({ prompt: message.sent, plan, decision, feedback }, message.id)
   }
 
   async function retry(message: Extract<Message, { role: 'agent' }>) {
     if (busy) return
     setBusy(true)
     patchAgent(message.id, () => initialAgentState())
-    await stream({ prompt: message.question }, message.id)
+    await stream({ prompt: message.sent }, message.id)
   }
 
   function accept(message: Extract<Message, { role: 'agent' }>, key: string) {
@@ -168,14 +191,13 @@ export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quic
             )
           }
           const { state } = message
-          const working = !state.done && !state.awaitingApproval
           const recs = state.done && !state.error ? recommendations(state.report) : []
           return (
             <div key={message.id} className="flex flex-col items-start gap-3">
-              <ThinkingState steps={state.steps} working={working} />
+              <ThinkingState state={state} />
               {state.plan && <p className="text-sm text-muted-foreground">{plainText(state.plan)}</p>}
               {state.remembered.map((fact: string) => (
-                <p key={fact} className="bg-brand-soft rounded-lg px-3 py-2 text-sm">Guardado en <a href="#/memorias" className="text-primary font-medium underline-offset-4 hover:underline">Memorias</a>: {fact}</p>
+                <p key={fact} className="bg-brand-soft rounded-lg px-3 py-2 text-sm">Guardado en <a href="#/ajustes/memorias" className="text-primary font-medium underline-offset-4 hover:underline">Memorias</a>: {fact}</p>
               ))}
               {state.awaitingApproval && (
                 <ApprovalCard
@@ -187,10 +209,14 @@ export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quic
               {(state.reports.length > 0 || state.summary) && (
                 <AgentReport reports={state.reports} summary={state.summary} insight={state.insight} showTable={message.showTable} />
               )}
+              {state.done && !state.error && state.reports.length > 0 && <AnswerContext reports={state.reports} sources={sources} />}
               {state.error && (
                 <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                   <span>{state.error}</span>
                   <Button variant="outline" size="sm" onClick={() => retry(message)} disabled={busy}>Reintentar</Button>
+                  {user?.role === 'viewer'
+                    ? <span>Si se repite, pide a un administrador que revise el agente.</span>
+                    : <a href="#/ajustes/agente/modelo" className="font-medium underline underline-offset-4">Configurar agente</a>}
                 </div>
               )}
               {recs.length > 0 && <RecommendationCard options={recs} onAccept={(key) => accept(message, key)} />}
@@ -199,7 +225,7 @@ export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quic
         })}
         <div ref={endRef} />
       </div>
-      <div className="sticky bottom-0 z-10 bg-app-bg pt-2 pb-2">{composer}</div>
+      <div className="bg-app-bg sticky bottom-14 z-10 pt-2 pb-2 md:bottom-0">{composer}</div>
     </section>
   )
 }
