@@ -104,9 +104,9 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
 
         {current === 'conocimiento' && (<>
           <p className="text-muted-foreground text-sm">Sube documentos de texto con definiciones de KPIs, metas, reglas de negocio o diccionarios de campañas. El agente los usa como referencia al responder.</p>
-          <label className="border-input hover:bg-subtle flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-sm">
+          <label className="border-input hover:bg-subtle flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-sm focus-within:ring-ring focus-within:ring-2">
             <Upload className="size-4" />Subir archivos (.txt, .md, .csv, .json; hasta 40.000 caracteres c/u)
-            <input type="file" multiple accept=".txt,.md,.csv,.json" className="hidden" onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
+            <input type="file" multiple accept=".txt,.md,.csv,.json" className="sr-only" onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
           </label>
           {msg && <p className={cn('text-sm', msg.error ? 'text-destructive' : 'text-muted-foreground')}>{msg.text}</p>}
           <ul className="divide-border divide-y">
