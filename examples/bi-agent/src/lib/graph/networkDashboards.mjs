@@ -12,6 +12,13 @@ import { addDays, daysBetween, ecuadorToday } from '../today.mjs'
 // pauta_diaria (mismo desplazamiento, así el panel y el chat muestran las mismas cifras por día).
 const LAST_X_DAY = '2026-11-22'
 const redate = (rows, shift) => rows.map((r) => ({ ...r, date: addDays(r.date, shift) }))
+// Tramos de hasta `size` días: las APIs limitan el rango de las series diarias.
+const chunks = (since, until, size) => Array.from({ length: Math.ceil((daysBetween(since, until) + 1) / size) }, (_, i) => {
+  const from = addDays(since, i * size), to = addDays(from, size - 1)
+  return [from, to > until ? until : to]
+})
+// Sin periodo: los últimos `days` días cerrados.
+const closed = (today, days, since = addDays(today, -days), until = addDays(today, -1)) => ({ since, until })
 
 const J = JSON.stringify
 const n = (v) => (v === undefined || v === null || v === '-' ? 0 : Number(v))
@@ -19,20 +26,23 @@ const r2 = (v) => Math.round(v * 100) / 100
 const div = (a, b) => (b ? a / b : 0)
 
 // ------------------------------------------------------------------ TikTok
-export function getTikTokDashboard({ today = ecuadorToday() } = {}) {
+export function getTikTokDashboard({ today = ecuadorToday(), since, until } = {}) {
   const mock = createTikTokMock({ days: 243 })
   const shift = daysBetween(DEFAULT_END_DATE, today)
-  const period = { from: addDays(today, -30), to: addDays(today, -1) } // días cerrados
+  const range = closed(today, 30, since, until)
+  const period = { from: range.since, to: range.until }
+  const [from, to] = [addDays(range.since, -shift), addDays(range.until, -shift)] // fechas del mock
   const get = (path, query) => {
     const res = mock.handle({ method: 'GET', path: `/open_api/v1.3${path}`, query: { advertiser_id: ADVERTISER_ID, ...query } })
     if (res.body.code !== 0) throw new Error(`TikTok ${path}: ${res.body.message}`)
     return res.body.data
   }
-  const report = (level, dims, metrics) => get('/report/integrated/get/', {
-    report_type: 'BASIC', data_level: level, dimensions: J(dims), metrics: J(metrics), start_date: addDays(DEFAULT_END_DATE, -30), end_date: addDays(DEFAULT_END_DATE, -1), page_size: '1000',
+  const report = (level, dims, metrics, [start, end] = [from, to]) => get('/report/integrated/get/', {
+    report_type: 'BASIC', data_level: level, dimensions: J(dims), metrics: J(metrics), start_date: start, end_date: end, page_size: '1000',
   }).list
   const M = ['spend', 'impressions', 'clicks', 'reach', 'conversion']
-  const daily = redate(report('AUCTION_ADVERTISER', ['advertiser_id', 'stat_time_day'], M)
+  // Las series por día admiten 30 días por petición.
+  const daily = redate(chunks(from, to, 30).flatMap((c) => report('AUCTION_ADVERTISER', ['advertiser_id', 'stat_time_day'], M, c))
     .map((r) => ({ date: r.dimensions.stat_time_day.slice(0, 10), spend: n(r.metrics.spend), impressions: n(r.metrics.impressions), clicks: n(r.metrics.clicks), reach: n(r.metrics.reach), conversion: n(r.metrics.conversion) }))
     .sort((a, b) => a.date.localeCompare(b.date)), shift)
   const campaigns = report('AUCTION_CAMPAIGN', ['campaign_id'], [...M, 'campaign_name', 'objective_type']).map((r) => ({
@@ -79,11 +89,12 @@ export function getTikTokDashboard({ today = ecuadorToday() } = {}) {
 const LI_HEADERS = { Authorization: 'Bearer mock-token', 'Linkedin-Version': '202611', 'X-Restli-Protocol-Version': '2.0.0' }
 const restliDay = (iso) => { const [year, month, day] = iso.split('-').map(Number); return `(year:${year},month:${month},day:${day})` }
 
-export function getLinkedInDashboard({ today = ecuadorToday() } = {}) {
+export function getLinkedInDashboard({ today = ecuadorToday(), since, until } = {}) {
   const lastDay = addDays('1970-01-01', Math.max(...buildLinkedInDataset().facts.map((f) => f.day)))
   const shift = daysBetween(lastDay, today)
-  const DR = `(start:${restliDay(addDays(lastDay, -30))},end:${restliDay(addDays(lastDay, -1))})`
-  const period = { from: addDays(today, -30), to: addDays(today, -1) } // días cerrados
+  const range = closed(today, 30, since, until)
+  const DR = `(start:${restliDay(addDays(range.since, -shift))},end:${restliDay(addDays(range.until, -shift))})`
+  const period = { from: range.since, to: range.until }
   const call = (path, query) => {
     const res = handleLinkedIn({ method: 'GET', path, query, headers: LI_HEADERS })
     if (res.status !== 200) throw new Error(`LinkedIn ${path}: ${res.body.message}`)
@@ -147,18 +158,11 @@ export function getLinkedInDashboard({ today = ecuadorToday() } = {}) {
 }
 
 // ------------------------------------------------------------------ X
-const midnight = (ms, tz) => {
-  // Medianoche local de la cuenta (la API exige DAY alineado a la zona horaria de la cuenta).
-  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
-  const day = f.format(new Date(ms))
-  for (let off = -14 * 60; off <= 14 * 60; off += 15) {
-    const t = Date.parse(`${day}T00:00:00Z`) - off * 60000
-    if (f.format(new Date(t)) === day && f.format(new Date(t - 60000)) !== day) return t
-  }
-  return Date.parse(`${day}T00:00:00Z`)
-}
+// Mismas reglas que pauta_diaria (mock/pauta-crm.mjs): cuenta en USD, campañas activas, tweets no borrados,
+// días UTC y 90 días de historia. Así el detalle de X cuadra con el resto del panel.
+const X_HISTORY_DAYS = 90
 
-export function getXDashboard({ today = ecuadorToday() } = {}) {
+export function getXDashboard({ today = ecuadorToday(), since, until } = {}) {
   const shift = daysBetween(LAST_X_DAY, today)
   const mock = createXMock()
   const get = (path, query) => {
@@ -169,57 +173,64 @@ export function getXDashboard({ today = ecuadorToday() } = {}) {
   const data = (path, query) => get(path, query).data
   // La cuenta en USD, la misma moneda que suman Inicio y pauta_diaria.
   const withCampaigns = data('accounts').map((a) => ({ acc: a, campaigns: data(`accounts/${a.id}/campaigns`) }))
-  const { acc, campaigns } = withCampaigns.find((a) => a.campaigns[0]?.currency === 'USD')
-  const lineItems = data(`accounts/${acc.id}/line_items`)
-  // LAST_X_DAY se pinta como «hoy»: la ventana termina al empezar ese día.
-  const end = midnight(Date.parse(`${LAST_X_DAY}T12:00:00Z`), acc.timezone), start = end - 7 * 86400000
-  const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z')
+  const { acc, campaigns: all } = withCampaigns.find((a) => a.campaigns[0]?.currency === 'USD')
+  const campaigns = all.filter((c) => c.entity_status === 'ACTIVE')
+  const lineItems = data(`accounts/${acc.id}/line_items`).filter((l) => campaigns.some((c) => c.id === l.campaign_id))
+  const pt = data(`accounts/${acc.id}/promoted_tweets`).filter((p) => lineItems.some((l) => l.id === p.line_item_id))
+  const range = closed(today, 7, since, until)
+  const oldest = addDays(today, 1 - X_HISTORY_DAYS)
+  const first = range.since < oldest ? oldest : range.since
+  const days = first > range.until ? [] : chunks(first, range.until, 7) // la API síncrona admite 7 días
+  const iso = (date) => `${addDays(date, -shift)}T00:00:00Z`
   // La API admite 1 a 20 entity_ids por petición: se trocea.
-  const stats = (entity, ids, groups, granularity) => {
+  const stats = (entity, ids, groups, granularity, [from, to]) => {
     const out = []
-    for (let i = 0; i < ids.length; i += 20) out.push(...data(`stats/accounts/${acc.id}`, { entity, entity_ids: ids.slice(i, i + 20).join(','), granularity, placement: 'ALL_ON_TWITTER', metric_groups: groups, start_time: iso(start), end_time: iso(end) }))
+    for (let i = 0; i < ids.length; i += 20) out.push(...data(`stats/accounts/${acc.id}`, { entity, entity_ids: ids.slice(i, i + 20).join(','), granularity, placement: 'ALL_ON_TWITTER', metric_groups: groups, start_time: iso(from), end_time: iso(addDays(to, 1)) }))
     return out
   }
   const total = (m) => (Array.isArray(m) ? m.reduce((s, v) => s + n(v), 0) : n(m))
-  const micro = (v) => total(v) / 1e6
 
-  const cStats = stats('CAMPAIGN', campaigns.map((c) => c.id), 'ENGAGEMENT,BILLING', 'TOTAL')
-  const byCampaign = campaigns.map((c) => {
-    const m = cStats.find((s) => s.id === c.id)?.id_data?.[0]?.metrics ?? {}
-    return { name: c.name, status: c.effective_status, engagements: total(m.engagements), impressions: total(m.impressions), clicks: total(m.clicks), likes: total(m.likes), retweets: total(m.retweets), replies: total(m.replies), follows: total(m.follows), spend: r2(micro(m.billed_charge_local_micro)) }
-  })
-  const dStats = stats('CAMPAIGN', campaigns.map((c) => c.id), 'ENGAGEMENT,BILLING', 'DAY')
-  const days = new Map()
-  for (const s of dStats) for (const m of [s.id_data?.[0]?.metrics ?? {}]) {
-    const len = (m.impressions ?? []).length
-    for (let i = 0; i < len; i++) {
-      const date = new Date(start + i * 86400000).toISOString().slice(0, 10)
-      const e = days.get(date) ?? { date, impressions: 0, engagements: 0, spend: 0 }
-      e.impressions += n(m.impressions[i]); e.engagements += n(m.engagements?.[i]); e.spend += n(m.billed_charge_local_micro?.[i]) / 1e6
-      days.set(date, e)
+  const FIELDS = ['impressions', 'engagements', 'clicks', 'likes', 'retweets', 'replies', 'follows']
+  const zero = () => ({ spend: 0, ...Object.fromEntries(FIELDS.map((f) => [f, 0])) })
+  const byTweet = new Map(pt.map((p) => [p.id, zero()]))
+  const byDay = new Map()
+  for (const c of days) for (const s of stats('PROMOTED_TWEET', pt.map((p) => p.id), 'ENGAGEMENT,BILLING', 'HOUR', c)) {
+    const m = s.id_data?.[0]?.metrics ?? {}, sum = byTweet.get(s.id)
+    for (let h = 0; h < (m.impressions ?? []).length; h++) {
+      const date = addDays(c[0], Math.floor(h / 24))
+      const day = byDay.get(date) ?? { date, ...zero() }
+      byDay.set(date, day)
+      const spend = n(m.billed_charge_local_micro?.[h]) / 1e6
+      sum.spend += spend
+      day.spend += spend
+      for (const f of FIELDS) { sum[f] += n(m[f]?.[h]); day[f] += n(m[f]?.[h]) }
     }
   }
-  const daily = redate([...days.values()].sort((a, b) => a.date.localeCompare(b.date)), shift).map((d) => ({ ...d, spend: r2(d.spend) }))
-  const vStats = stats('LINE_ITEM', lineItems.map((l) => l.id), 'VIDEO', 'TOTAL')
+  const daily = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)).map(({ date, impressions, engagements, spend }) => ({ date, impressions, engagements, spend: r2(spend) }))
+  const tweetsOf = (campaign) => pt.filter((p) => lineItems.find((l) => l.id === p.line_item_id).campaign_id === campaign.id).map((p) => byTweet.get(p.id))
+  const byCampaign = campaigns.map((c) => {
+    const rows = tweetsOf(c)
+    const sum = (k) => rows.reduce((s, r) => s + r[k], 0)
+    return { name: c.name, status: c.effective_status, ...Object.fromEntries(FIELDS.map((f) => [f, sum(f)])), spend: r2(sum('spend')) }
+  })
+  const vStats = days.flatMap((c) => stats('LINE_ITEM', lineItems.map((l) => l.id), 'VIDEO', 'TOTAL', c))
   const vsum = (k) => vStats.reduce((s, x) => s + total(x.id_data?.[0]?.metrics?.[k]), 0)
   const funnel = [['Inicios', 'video_content_starts'], ['25%', 'video_views_25'], ['50%', 'video_views_50'], ['75%', 'video_views_75'], ['100%', 'video_views_100']].map(([stage, k]) => ({ stage, views: vsum(k) }))
-  const pt = data(`accounts/${acc.id}/promoted_tweets`)
-  const ptStats = stats('PROMOTED_TWEET', pt.map((p) => p.id), 'ENGAGEMENT,BILLING', 'TOTAL')
   const tweets = pt.map((p) => {
-    const m = ptStats.find((s) => s.id === p.id)?.id_data?.[0]?.metrics ?? {}
-    return { name: `tweet ${p.tweet_id}`, status: p.approval_status, impressions: total(m.impressions), engagements: total(m.engagements), clicks: total(m.clicks), likes: total(m.likes), retweets: total(m.retweets), replies: total(m.replies) }
+    const { impressions, engagements, clicks, likes, retweets, replies } = byTweet.get(p.id)
+    return { name: `tweet ${p.tweet_id}`, status: p.approval_status, impressions, engagements, clicks, likes, retweets, replies }
   })
   const withEr = (rows) => rows.map((r) => ({ ...r, engagementRate: r2(div(r.engagements, r.impressions) * 100) }))
   const sum = (k) => byCampaign.reduce((s, c) => s + c[k], 0)
   return {
-    network: 'x', account: acc.name, currency: campaigns[0]?.currency ?? 'USD', period: { from: addDays(today, -7), to: addDays(today, -1) },
+    network: 'x', account: acc.name, currency: campaigns[0]?.currency ?? 'USD', period: { from: range.since, to: range.until },
     flat: [
-      { table: 'x_ads_daily', description: 'X Ads API stats/accounts/:id, entity CAMPAIGN, granularity DAY, last 7 days (sync limit), summed over campaigns.', rows: daily },
-      { table: 'x_ads_campaigns', description: 'X Ads API stats entity CAMPAIGN, granularity TOTAL, metric groups ENGAGEMENT and BILLING (spend = billed_charge_local_micro / 1e6). engagementRate is derived by the app.', rows: withEr(byCampaign), derived: ['engagementRate'] },
-      { table: 'x_ads_promoted_tweets', description: 'X Ads API stats entity PROMOTED_TWEET, granularity TOTAL. engagementRate is derived by the app.', rows: withEr(tweets), derived: ['engagementRate'] },
+      { table: 'x_ads_daily', description: 'X Ads API stats/accounts/:id, entity PROMOTED_TWEET, hourly stats of the last 7 days summed by UTC day, active campaigns only.', rows: daily },
+      { table: 'x_ads_campaigns', description: 'X Ads API stats of the promoted tweets of each active campaign, metric groups ENGAGEMENT and BILLING (spend = billed_charge_local_micro / 1e6). engagementRate is derived by the app.', rows: withEr(byCampaign), derived: ['engagementRate'] },
+      { table: 'x_ads_promoted_tweets', description: 'X Ads API stats entity PROMOTED_TWEET. engagementRate is derived by the app.', rows: withEr(tweets), derived: ['engagementRate'] },
     ],
     totals: { spend: r2(sum('spend')), impressions: sum('impressions'), clicks: sum('clicks'), reach: null, engagements: sum('engagements') },
-    notes: ['La API síncrona de stats admite máximo 7 días: la ventana es de 7 días.', 'La tasa de engagement se calcula aquí (derived): engagements / impressions.', 'Sin audiencia: la segmentación existe solo en jobs asíncronos y el mock no genera filas segmentadas (forma de `segment` no documentada).'],
+    notes: ['Las campañas en pausa no se suman: la pauta unificada solo cuenta campañas activas, así X cuadra con Panel y Asistente.', `X guarda ${X_HISTORY_DAYS} días de historia en esta demo.`, 'La tasa de engagement se calcula aquí (derived): engagements / impressions.', 'Sin audiencia: la segmentación existe solo en jobs asíncronos y el mock no genera filas segmentadas (forma de `segment` no documentada).'],
     kpis: [
       { label: 'Gasto (billed_charge)', value: r2(sum('spend')), fmt: 'money' }, { label: 'Impresiones', value: sum('impressions'), fmt: 'int' }, { label: 'Interacciones (engagements)', value: sum('engagements'), fmt: 'int' },
       { label: 'Clics', value: sum('clicks'), fmt: 'int' }, { label: 'Seguidores ganados (follows)', value: sum('follows'), fmt: 'int' }, { label: 'Tasa de engagement', value: r2(div(sum('engagements'), sum('impressions')) * 100), fmt: 'pct', derived: true },
