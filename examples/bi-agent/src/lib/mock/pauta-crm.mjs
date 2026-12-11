@@ -11,17 +11,18 @@ const isoDay = (n) => new Date(n * DAY).toISOString().slice(0, 10)
 const r2 = (v) => Math.round(v * 100) / 100
 const byId = (list, key) => new Map(list.map((e) => [e[key], e]))
 
-// Filas [date, network, account, campaign, adset, ad, spend, impressions, clicks, leads] de las redes distintas de Meta.
+// Filas [date, network, account, campaign, adset, ad, spend, impressions, clicks, leads, objective] de las redes distintas de Meta.
 // ponytail: solo cuentas en USD, para no sumar monedas distintas; añadir tipo de cambio si el cliente las tiene.
 function otherNetworks(todayNumber) {
   const rows = []
 
   const tt = buildTikTokMock({ days: 243 })
   const ads = byId(tt.ads, 'ad_id')
+  const ttObjective = new Map(tt.campaigns.map((c) => [c.campaign_name, c.objective_type]))
   const ttShift = todayNumber - dayNumber(DEFAULT_END_DATE)
   for (const f of tt.facts) {
     const ad = ads.get(f.ad_id)
-    rows.push([isoDay(dayNumber(f.date) + ttShift), 'tiktok', tt.advertiser.name, ad.campaign_name, ad.adgroup_name, ad.ad_name, r2(f.spend_cents / 100), f.impressions, f.clicks, f.conversion])
+    rows.push([isoDay(dayNumber(f.date) + ttShift), 'tiktok', tt.advertiser.name, ad.campaign_name, ad.adgroup_name, ad.ad_name, r2(f.spend_cents / 100), f.impressions, f.clicks, f.conversion, ttObjective.get(ad.campaign_name)])
   }
 
   const li = buildLinkedInDataset()
@@ -33,7 +34,7 @@ function otherNetworks(todayNumber) {
   for (const f of li.facts) {
     const account = accounts.get(f.accountId)
     if (account.currency !== 'USD') continue
-    rows.push([isoDay(f.day + liShift), 'linkedin', account.name, campaigns.get(f.campaignId).name, groups.get(f.groupId).name, creatives.get(f.creativeId).name, r2(f.m.costInLocalCurrency / 100000), f.m.impressions, f.m.clicks, f.m.oneClickLeads])
+    rows.push([isoDay(f.day + liShift), 'linkedin', account.name, campaigns.get(f.campaignId).name, groups.get(f.groupId).name, creatives.get(f.creativeId).name, r2(f.m.costInLocalCurrency / 100000), f.m.impressions, f.m.clicks, f.m.oneClickLeads, campaigns.get(f.campaignId).objectiveType])
   }
 
   const x = buildXWorld()
@@ -56,7 +57,7 @@ function otherNetworks(todayNumber) {
           clicks += m.clicks
         }
         // X Ads no reporta leads: NULL, no cero.
-        rows.push([isoDay(day + todayNumber - xEnd), 'x', account.name, campaign.name, lineItem.name, `tweet ${tweet.tweet_id}`, r2(spend / 1e6), impressions, clicks, null])
+        rows.push([isoDay(day + todayNumber - xEnd), 'x', account.name, campaign.name, lineItem.name, `tweet ${tweet.tweet_id}`, r2(spend / 1e6), impressions, clicks, null, null])
       }
     }
   }
@@ -109,6 +110,7 @@ const PAUTA_COLUMNS = [
   ['impressions', 'number', 'measure', 'Impressions.', 'impresiones'],
   ['clicks', 'number', 'measure', 'Clicks.', 'clics'],
   ['leads', 'number', 'measure', 'Leads reported by the platform (TikTok: conversion). NULL when the network does not report leads (X).', 'leads,prospectos'],
+  ['objective', 'text', 'dimension', 'Campaign objective (TikTok, LinkedIn); NULL for Meta and X.', 'objetivo'],
 ]
 const CRM_COLUMNS = [
   ['id', 'number', 'dimension', 'CRM lead id.', ''],
@@ -125,14 +127,14 @@ const CRM_COLUMNS = [
 export function loadPautaCrm(db, todayIso) {
   const todayNumber = dayNumber(todayIso)
   db.exec(`
-    CREATE TABLE pauta_redes (date TEXT NOT NULL, network TEXT NOT NULL, account_name TEXT NOT NULL, campaign_name TEXT NOT NULL, adset_name TEXT NOT NULL, ad_name TEXT NOT NULL, spend REAL NOT NULL, impressions INTEGER NOT NULL, clicks INTEGER NOT NULL, leads INTEGER);
+    CREATE TABLE pauta_redes (date TEXT NOT NULL, network TEXT NOT NULL, account_name TEXT NOT NULL, campaign_name TEXT NOT NULL, adset_name TEXT NOT NULL, ad_name TEXT NOT NULL, spend REAL NOT NULL, impressions INTEGER NOT NULL, clicks INTEGER NOT NULL, leads INTEGER, objective TEXT);
     CREATE VIEW pauta_diaria AS
-      SELECT date, 'meta' AS network, account_id AS account_name, campaign_name, adset_name, ad_name, spend, impressions, clicks, leads FROM meta_ad_insights
+      SELECT date, 'meta' AS network, account_id AS account_name, campaign_name, adset_name, ad_name, spend, impressions, clicks, leads, NULL AS objective FROM meta_ad_insights
       UNION ALL SELECT * FROM pauta_redes;
     CREATE TABLE crm_leads (id INTEGER PRIMARY KEY, date TEXT NOT NULL, campaign_name TEXT NOT NULL, zona INTEGER NOT NULL, ciudad TEXT NOT NULL, centro TEXT NOT NULL, carrera TEXT NOT NULL, estado TEXT NOT NULL, enrolled_date TEXT);
   `)
   db.exec('BEGIN')
-  const insertAd = db.prepare('INSERT INTO pauta_redes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  const insertAd = db.prepare('INSERT INTO pauta_redes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
   for (const row of otherNetworks(todayNumber)) insertAd.run(...row)
   const adLeads = db.prepare('SELECT date, campaign_name, SUM(leads) AS leads FROM pauta_diaria GROUP BY date, campaign_name HAVING SUM(leads) > 0 ORDER BY date, campaign_name').all()
   const insertLead = db.prepare('INSERT INTO crm_leads (date, campaign_name, zona, ciudad, centro, carrera, estado, enrolled_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')

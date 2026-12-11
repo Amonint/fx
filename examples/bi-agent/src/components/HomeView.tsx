@@ -30,7 +30,8 @@ export default function HomeView() {
         <Button variant="outline" size="sm" onClick={() => navigate('/informe')}>Leer más<ArrowRight className="size-4" /></Button>
       </CardContent></Card>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{data.networks.map((n) => <NetworkDayCard key={n.network} n={n} />)}</div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{data.networks.map((n) => <NetworkDayCard key={n.network} n={n} />)}
+        {data.instagram && <NetworkDayCard n={{ ...data.instagram, network: 'instagram', name: 'Instagram (orgánico)' }} />}</div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card><CardContent className="space-y-3">

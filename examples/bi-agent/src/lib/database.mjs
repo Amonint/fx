@@ -295,7 +295,7 @@ function createDemoDatabase() {
   column.run('meta_ad_insights', 'adset_id', 'Meta ad set id.', 'text', 'dimension', 'id de conjunto')
   column.run('meta_ad_insights', 'adset_name', 'Meta ad set name.', 'text', 'dimension', 'conjunto de anuncios,adset')
   column.run('meta_ad_insights', 'ad_id', 'Meta ad id.', 'text', 'dimension', 'id de anuncio')
-  column.run('meta_ad_insights', 'ad_name', 'Meta ad creative name.', 'text', 'dimension', 'arte,creativo,anuncio,ad,creative')
+  column.run('meta_ad_insights', 'ad_name', 'Meta ad creative name. Repeats across ad sets: group by ad_id, never by ad_name alone.', 'text', 'dimension', 'arte,creativo,anuncio,ad,creative')
   column.run('meta_ad_insights', 'spend', 'Amount spent in USD (real Ads Insights field `spend`).', 'currency', 'measure', 'gasto,inversión,spend,costo')
   column.run('meta_ad_insights', 'impressions', 'Number of impressions.', 'number', 'measure', 'impresiones')
   column.run('meta_ad_insights', 'reach', 'Number of unique accounts reached.', 'number', 'measure', 'alcance,reach')
@@ -436,13 +436,13 @@ function createDemoDatabase() {
 
   // Meta — campaign/ad (8)
   verifiedQuery.run('cpl by campaign on meta', 'SELECT campaign_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights GROUP BY campaign_name ORDER BY cpl DESC', 'CPL por campaña (Meta)', 'bar')
-  verifiedQuery.run('cpl by ad on meta', 'SELECT ad_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights GROUP BY ad_name ORDER BY cpl DESC', 'CPL por anuncio (Meta)', 'bar')
-  verifiedQuery.run('ads exceeding target cpl by 30 percent', "SELECT ad_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS target_cpl FROM meta_ad_insights GROUP BY ad_name HAVING cpl > AVG(target_cpl) * 1.3 ORDER BY cpl DESC", 'Anuncios que superan la meta de CPL en 30%', 'table')
+  verifiedQuery.run('cpl by ad on meta', "SELECT ad_name || ' (' || adset_name || ')' AS ad_name, campaign_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl FROM meta_ad_insights GROUP BY ad_id ORDER BY cpl DESC", 'CPL por anuncio (Meta)', 'bar')
+  verifiedQuery.run('ads exceeding target cpl by 30 percent', "SELECT ad_name || ' (' || adset_name || ')' AS ad_name, campaign_name, SUM(spend)/NULLIF(SUM(leads),0) AS cpl, AVG(target_cpl) AS target_cpl FROM meta_ad_insights GROUP BY ad_id HAVING cpl > AVG(target_cpl) * 1.3 ORDER BY cpl DESC", 'Anuncios que superan la meta de CPL en 30%', 'table')
   verifiedQuery.run('total spend by campaign on meta', 'SELECT campaign_name, SUM(spend) AS spend FROM meta_ad_insights GROUP BY campaign_name ORDER BY spend DESC', 'Inversión total por campaña (Meta)', 'bar')
   verifiedQuery.run('ctr over time by campaign on meta', `SELECT date, campaign_name, ${METRICS.ctr} AS ctr FROM meta_ad_insights GROUP BY date, campaign_name ORDER BY date`, 'Evolución del CTR por campaña (Meta)', 'line')
   verifiedQuery.run('average cpm by adset on meta', `SELECT adset_name, ${METRICS.cpm} AS cpm FROM meta_ad_insights GROUP BY adset_name ORDER BY cpm DESC`, 'CPM promedio por conjunto de anuncios (Meta)', 'bar')
   verifiedQuery.run('best conversion to lead ratio by campaign on meta', 'SELECT campaign_name, SUM(conversions) * 1.0 / NULLIF(SUM(leads),0) AS conversion_ratio FROM meta_ad_insights GROUP BY campaign_name ORDER BY conversion_ratio DESC', 'Mejor ratio conversiones/leads por campaña (Meta)', 'bar')
-  verifiedQuery.run('ads with spend and zero leads on meta', "SELECT ad_name, SUM(spend) AS spend, SUM(leads) AS leads FROM meta_ad_insights GROUP BY ad_name HAVING leads = 0 AND spend > 0 ORDER BY spend DESC", 'Anuncios con gasto y cero leads (Meta)', 'table')
+  verifiedQuery.run('ads with spend and zero leads on meta', "SELECT ad_name || ' (' || adset_name || ')' AS ad_name, campaign_name, SUM(spend) AS spend, SUM(leads) AS leads FROM meta_ad_insights GROUP BY ad_id HAVING leads = 0 AND spend > 0 ORDER BY spend DESC", 'Anuncios con gasto y cero leads (Meta)', 'table')
   verifiedQuery.run('conversion rate from leads to conversions by campaign on meta', 'SELECT campaign_name, SUM(conversions) * 1.0 / NULLIF(SUM(leads),0) AS conversion_rate FROM meta_ad_insights GROUP BY campaign_name ORDER BY conversion_rate DESC', 'Tasa de conversión leads→conversiones por campaña (Meta)', 'bar')
   verifiedQuery.run('targeting configuration of an adset on meta', 'SELECT adset_name, age_min, age_max, genders_json, countries_json, interests_json FROM meta_adsets', 'Targeting configurado por conjunto de anuncios (Meta)', 'table')
   verifiedQuery.run('spend by device platform on meta', 'SELECT device_platform, SUM(spend) AS spend FROM meta_platform_breakdown GROUP BY device_platform ORDER BY spend DESC', 'Inversión por dispositivo (Meta)', 'bar')
@@ -495,7 +495,7 @@ function createDemoDatabase() {
 // (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
 const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
 const today = () => ecuadorToday()
-const SCHEMA_VERSION = 3 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
+const SCHEMA_VERSION = 4 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
 
 function seededIsFresh(path) {
   if (!existsSync(path)) return false

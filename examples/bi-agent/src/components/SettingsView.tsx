@@ -86,7 +86,7 @@ export default function SettingsView({ tab = 'perfil' }: { tab?: string }) {
 
           {active === 'conexiones' && <Card><CardContent className="space-y-3"><div className="flex items-center justify-between"><h2 className="font-semibold">Fuentes de datos</h2><Button size="sm" variant="outline" onClick={() => navigate('/conexiones')}>Agregar fuente</Button></div>
             <ul className="divide-border divide-y text-sm">{connections.map((c) => <li key={c.id} className="flex items-center gap-3 py-2"><BrandLogo brand={c.brand} className="size-5" /><span className="flex-1 font-medium">{c.name}<span className="text-muted-foreground block text-xs font-normal">{c.subtitle}</span></span><span className={cn('rounded-full px-2 py-0.5 text-xs', statusUi[c.status].cls)}>{statusUi[c.status].label}</span><button className="text-primary text-xs" onClick={() => navigate(`/conexiones/${c.id}`)}>Configurar</button></li>)}</ul>
-            <p className="bg-subtle text-muted-foreground rounded-lg px-3 py-2 text-xs">Las credenciales se guardan cifradas del lado del servidor. En esta demo las conexiones son simuladas.</p></CardContent></Card>}
+            <p className="bg-subtle text-muted-foreground rounded-lg px-3 py-2 text-xs">En esta demo las conexiones son simuladas.</p></CardContent></Card>}
 
           {active === 'apariencia' && <>
             <Card><CardContent className="space-y-3"><h2 className="font-semibold">Tema</h2><div className="flex gap-3">{[['light', 'Claro'], ['dark', 'Oscuro'], ['system', 'Seguir al sistema']].map(([v, l]) => <Choice key={v} value={v} current={draft.theme} onPick={(x) => set('theme', x)} title={l} text="" />)}</div></CardContent></Card>

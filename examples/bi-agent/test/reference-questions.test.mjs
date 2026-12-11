@@ -20,20 +20,20 @@ seedDatabase(process.env.BI_SQLITE_PATH)
 test.after(() => rmSync(dir, { recursive: true, force: true }))
 
 const EXPECTED = [
-  [['linkedin', 18139.97], ['meta', 21964.59], ['tiktok', 7678.63], ['x', 29239.24]],
-  [['linkedin', 0], ['meta', 376], ['tiktok', 216], ['x', null]],
-  [[19.7288]],
-  [['linkedin', 0.643], ['meta', 1.9764], ['tiktok', 1.7165], ['x', 2.8194]],
-  [['linkedin', 5.3816], ['meta', 0.8031], ['tiktok', 0.3352], ['x', 0.2961]],
-  [['MKT MAD 2026-1 PREGRADO', 14.8432], ['MKT MEL 2026-1 HOMOLOGACION', 18.3246], ['MKT MEL 2026-1 POSGRADOS', 15.5157]],
+  [['linkedin', 18613.43], ['meta', 21776.6], ['tiktok', 7804.89], ['x', 29171.4]],
+  [['linkedin', 0], ['meta', 358], ['tiktok', 215], ['x', null]],
+  [[19.8988]],
+  [['linkedin', 0.6433], ['meta', 1.9779], ['tiktok', 1.7199], ['x', 2.8157]],
+  [['linkedin', 5.3838], ['meta', 0.8039], ['tiktok', 0.335], ['x', 0.2963]],
+  [['MKT MAD 2026-1 PREGRADO', 14.734], ['MKT MEL 2026-1 HOMOLOGACION', 19.5156], ['MKT MEL 2026-1 POSGRADOS', 15.849]],
   [[7]],
-  [['MKT MEL 2026-1 HOMOLOGACION', 18.7127]],
-  [['MKT MEL 2026-1 TECNOLOGIAS', 31217.71], ['MKT MEL 2026-1 BECAS', 30128.78], ['MKT MEL 2026-1 IDIOMAS', 25014.17]],
-  [[5960, 758]],
-  [[1, 88], [2, 129], [3, 120], [4, 117], [5, 86], [6, 110], [7, 108]],
+  [['MKT MEL 2026-1 HOMOLOGACION', 18.7353]],
+  [['MKT MEL 2026-1 TECNOLOGIAS', 30827.38], ['MKT MEL 2026-1 BECAS', 29774.3], ['MKT MEL 2026-1 IDIOMAS', 24661.39]],
+  [[5947, 758]],
+  [[1, 85], [2, 129], [3, 120], [4, 116], [5, 89], [6, 111], [7, 108]],
   [['Derecho', 280], ['Psicología', 263], ['Tecnologías de la Información', 257]],
-  [['contactado', 511], ['descartado', 287], ['inscrito', 263], ['matriculado', 213], ['nuevo', 415]],
-  [['MKT MAD 2026-1 PREGRADO', 127.6], ['MKT MEL 2026-1 HOMOLOGACION', 158.88], ['MKT MEL 2026-1 POSGRADOS', 138.86]],
+  [['contactado', 502], ['descartado', 289], ['inscrito', 271], ['matriculado', 216], ['nuevo', 409]],
+  [['MKT MAD 2026-1 PREGRADO', 128.57], ['MKT MEL 2026-1 HOMOLOGACION', 159.11], ['MKT MEL 2026-1 POSGRADOS', 138.55]],
   [['MKT MAD 2025-2 REFERIDOS'], ['MKT MEL 2026-1 FERIA LOJA'], ['MKT MEL 2026-1 HOMOLOGACIÓN']],
   [['MKT MAD 2026-1 MARCA']],
   [[1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]],
@@ -52,7 +52,7 @@ test('preguntas de referencia: al menos 15, con SQL válido y resultado esperado
 
 test('periodos: los calcula el código y son inclusivos', () => {
   const now = new Date('2026-03-10T12:00:00Z')
-  assert.deepEqual(resolveDatePreset('last_7d', {}, now), { since: '2026-03-04', until: '2026-03-10' })
+  assert.deepEqual(resolveDatePreset('last_7d', {}, now), { since: '2026-03-03', until: '2026-03-09' })
   assert.deepEqual(resolveDatePreset('today', {}, now), { since: '2026-03-10', until: '2026-03-10' })
   assert.deepEqual(resolveDatePreset('last_month', {}, now), { since: '2026-02-01', until: '2026-02-28' })
   assert.throws(() => resolveDatePreset('custom', { since: '2026-02-30', until: '2026-03-01' }), /inválido/)

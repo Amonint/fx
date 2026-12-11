@@ -6,9 +6,13 @@ import { count, money } from '@/lib/useApi'
 
 export const delta = (v: number | null) => (v === null ? 'sin comparación' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}% vs. día anterior`)
 
-export default function NetworkDayCard({ n }: { n: DailyReport['networks'][number] }) {
-  // X no reporta leads: en su lugar se muestran clics y CTR.
-  const items = n.leads === null
+type Instagram = NonNullable<DailyReport['instagram']> & { network: 'instagram'; name: string }
+
+export default function NetworkDayCard({ n }: { n: DailyReport['networks'][number] | Instagram }) {
+  // Instagram es orgánico (sin inversión ni CPL) y X no reporta leads: en su lugar se muestran clics y CTR.
+  const items = n.network === 'instagram'
+    ? [['Alcance', count(n.reach), delta(n.reachChange)], ['Interacciones', count(n.interactions), delta(n.interactionsChange)]]
+    : n.leads === null
     ? [['Inversión', money(n.spend), delta(n.spendChange)], ['Clics', count(n.clicks), `CTR ${(n.ctr ?? 0).toFixed(2)}%`]]
     : [['Inversión', money(n.spend), delta(n.spendChange)], ['Leads', count(n.leads), delta(n.leadsChange)], ['CPL', money(n.cpl), delta(n.cplChange)]]
   return (
