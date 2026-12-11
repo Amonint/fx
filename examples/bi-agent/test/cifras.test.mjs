@@ -19,15 +19,15 @@ const near = (a, b, label) => assert.ok(Math.abs(a - b) < 0.01, `${label}: ${a} 
 const sum = (rows, key) => rows.reduce((s, r) => s + (r[key] ?? 0), 0)
 const week = resolvePeriod('last_7d')
 
-const run = (sql, limits) => {
+const run = async (sql, limits) => {
   let report
   const tool = createBiTools((r) => { report = r }, limits).find((t) => t.name === 'run_bi_query')
-  tool.execute({ sql, title: 't', chart: 'table', ...(limits ? {} : { period: { preset: 'last_7d' } }) })
+  await tool.execute({ sql, title: 't', chart: 'table', ...(limits ? {} : { period: { preset: 'last_7d' } }) })
   return report
 }
 const WHERE = 'WHERE p.date BETWEEN :since AND :until'
 
-test('run_bi_query rechaza las uniones que multiplican el gasto', () => {
+test('run_bi_query rechaza las uniones que multiplican el gasto', async () => {
   const fanouts = [
     // La consulta que dio US$ 18 millones en una semana: el gasto se repite por cada lead.
     `SELECT p.network, SUM(p.spend) AS spend, COUNT(c.id) AS leads FROM pauta_diaria p LEFT JOIN crm_leads c ON c.campaign_name = p.campaign_name AND c.date = p.date ${WHERE} GROUP BY p.network`,
@@ -40,33 +40,33 @@ test('run_bi_query rechaza las uniones que multiplican el gasto', () => {
     `SELECT SUM(p.spend) AS spend FROM meta_ad_insights p JOIN meta_geo_breakdown g ON g.ad_id = p.ad_id ${WHERE}`,
     `SELECT SUM(spend) AS spend FROM (SELECT spend FROM meta_ad_insights WHERE date BETWEEN :since AND :until UNION ALL SELECT spend FROM pauta_diaria)`,
   ]
-  for (const sql of fanouts) assert.throws(() => run(sql), /gasto/, sql)
+  for (const sql of fanouts) await assert.rejects(async () => run(sql), /gasto/, sql)
 })
 
-test('las consultas legítimas siguen funcionando', () => {
-  const total = run('SELECT SUM(spend) AS spend FROM pauta_diaria WHERE date BETWEEN :since AND :until').rows[0].spend
-  const share = run('SELECT network, SUM(spend)*100.0/(SELECT SUM(spend) FROM pauta_diaria WHERE date BETWEEN :since AND :until) AS pct FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY network')
+test('las consultas legítimas siguen funcionando', async () => {
+  const total = (await run('SELECT SUM(spend) AS spend FROM pauta_diaria WHERE date BETWEEN :since AND :until')).rows[0].spend
+  const share = (await run('SELECT network, SUM(spend)*100.0/(SELECT SUM(spend) FROM pauta_diaria WHERE date BETWEEN :since AND :until) AS pct FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY network'))
   near(sum(share.rows, 'pct'), 100, 'reparto')
-  run('SELECT s.optimization_goal, SUM(i.spend) AS spend FROM meta_ad_insights i JOIN meta_adsets s ON s.adset_id = i.adset_id WHERE i.date BETWEEN :since AND :until GROUP BY 1')
-  run('SELECT c.campaign_name, SUM(g.spend) AS spend FROM meta_geo_breakdown g JOIN (SELECT DISTINCT ad_id, campaign_name FROM meta_ad_insights) c ON c.ad_id = g.ad_id WHERE g.date BETWEEN :since AND :until GROUP BY 1')
+  await run('SELECT s.optimization_goal, SUM(i.spend) AS spend FROM meta_ad_insights i JOIN meta_adsets s ON s.adset_id = i.adset_id WHERE i.date BETWEEN :since AND :until GROUP BY 1')
+  await run('SELECT c.campaign_name, SUM(g.spend) AS spend FROM meta_geo_breakdown g JOIN (SELECT DISTINCT ad_id, campaign_name FROM meta_ad_insights) c ON c.ad_id = g.ad_id WHERE g.date BETWEEN :since AND :until GROUP BY 1')
   assert.ok(total > 0)
   for (const q of searchBiCatalog('a e o', 200).verifiedQueries) {
-    run(q.sql, /:since/.test(q.sql) ? { period: week } : { period: undefined })
+    await run(q.sql, /:since/.test(q.sql) ? { period: week } : { period: undefined })
   }
 })
 
-test('pauta_crm da las mismas cifras que el cruce por campaña, sin multiplicar', () => {
+test('pauta_crm da las mismas cifras que el cruce por campaña, sin multiplicar', async () => {
   const cross = crossPautaCrm(week)
-  const rows = run('SELECT campaign_name, SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(enrollments) AS enrollments FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY campaign_name').rows
+  const rows = (await run('SELECT campaign_name, SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(enrollments) AS enrollments FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY campaign_name')).rows
   near(sum(rows, 'spend'), sum(cross, 'spend'), 'spend')
   near(sum(rows, 'leads_crm'), sum(cross, 'crm_leads'), 'leads')
   near(sum(rows, 'enrollments'), sum(cross, 'enrollments'), 'matrículas')
-  near(sum(rows, 'spend'), queryDatabase('SELECT SUM(spend) AS s FROM pauta_diaria WHERE date BETWEEN :since AND :until', { since: week.since, until: week.until }).rows[0].s, 'gasto')
+  near(sum(rows, 'spend'), (await queryDatabase('SELECT SUM(spend) AS s FROM pauta_diaria WHERE date BETWEEN :since AND :until', { since: week.since, until: week.until })).rows[0].s, 'gasto')
 })
 
-test('el periodo de la barra se usa aunque el modelo no lo pase', () => {
+test('el periodo de la barra se usa aunque el modelo no lo pase', async () => {
   const period = resolvePeriod('last_90d')
-  assert.deepEqual(run('SELECT COUNT(DISTINCT date) AS dias FROM pauta_diaria WHERE date BETWEEN :since AND :until', { period }).rows, [{ dias: 90 }])
+  assert.deepEqual((await run('SELECT COUNT(DISTINCT date) AS dias FROM pauta_diaria WHERE date BETWEEN :since AND :until', { period })).rows, [{ dias: 90 }])
 })
 
 const { overview, crmSummary } = await import('../src/lib/crmSummary.mjs')
@@ -76,7 +76,7 @@ const { buildDailyReport } = await import('../src/lib/dailyReport.mjs')
 const { dashboards } = await import('../src/lib/graph/networkDashboards.mjs')
 const { money } = await import('../src/lib/format.mjs')
 
-test('inversión, leads, matrículas y costo por matrícula coinciden en todas las áreas', () => {
+test('inversión, leads, matrículas y costo por matrícula coinciden en todas las áreas', async () => {
   for (const periodo of ['last_7d', 'last_30d', 'last_90d']) {
     const { period, totals, campaigns, byNetwork } = overview({ periodo }) // Panel y Campañas
     const same = (got, where) => { for (const [key, value] of Object.entries(got)) near(value, totals[key], `${where} ${key} ${periodo}`) }
@@ -87,7 +87,7 @@ test('inversión, leads, matrículas y costo por matrícula coinciden en todas l
 
     // Asistente: la consulta verificada de totales
     const [verified] = searchBiCatalog('costo por matricula total', 50).verifiedQueries.filter((q) => q.title.startsWith('Inversión, leads, matrículas'))
-    const [bot] = run(verified.sql, { period }).rows
+    const [bot] = (await run(verified.sql, { period })).rows
     same({ spend: bot.spend, crmLeads: bot.leads_crm, enrolled: bot.matriculas, costPerEnrollment: bot.costo_por_matricula }, 'Asistente')
 
     // Feed de Power BI: cruce y detalle diario

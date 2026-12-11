@@ -4,6 +4,7 @@ import { currentAccess } from '../../lib/access.mjs'
 import { createBiTools } from '../../lib/tools.mjs'
 import { resolvePeriod } from '../../lib/period.mjs'
 import { logicalToolName, splitPlanAndConclusion } from '../../lib/report.mjs'
+import { proposePlan, takePlan } from '../../lib/plans.mjs'
 import { contextBlock, memoryTool, saveTurn } from '../../lib/memory.mjs'
 
 const planInstructions = `You are a business intelligence reporting agent.
@@ -44,12 +45,12 @@ export async function POST({ request, locals }) {
   }
 
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : ''
-  const plan = typeof body?.plan === 'string' ? body.plan.trim() : ''
+  const planId = typeof body?.planId === 'string' ? body.planId : ''
   const decision = body?.decision === 'approve' || body?.decision === 'reject' ? body.decision : null
   const feedback = typeof body?.feedback === 'string' ? body.feedback.trim() : ''
 
   if (!prompt || prompt.length > 2000) return Response.json({ error: 'Escribe una pregunta de 1 a 2.000 caracteres.' }, { status: 400 })
-  if (decision && !plan) return Response.json({ error: 'Falta el plan aprobado.' }, { status: 400 })
+  if (decision && !planId) return Response.json({ error: 'Falta el plan aprobado.' }, { status: 400 })
   let period, red
   try {
     const { since, until } = resolvePeriod(body?.period?.periodo, body?.period ?? {})
@@ -60,6 +61,10 @@ export async function POST({ request, locals }) {
   }
   const config = getAgentConfig()
   if (!config.apiKey) return Response.json({ error: 'Configura la clave del modelo en Configurar agente antes de usar el agente.' }, { status: 503 })
+  const userId = locals?.user?.id ?? null
+  // El plan no viaja desde el navegador: se usa el que este servidor propuso para esta pregunta.
+  const plan = decision ? takePlan(planId, { userId, prompt }) : ''
+  if (decision && plan === null) return Response.json({ error: 'Ese plan ya no está disponible. Vuelve a hacer la pregunta.' }, { status: 409 })
   // Límites de ESTA petición; el acceso se captura aquí porque las herramientas pueden correr fuera de su contexto.
   const limits = { domains: config.domains, rows: config.previewRows, access: currentAccess(), period, red }
 
@@ -70,7 +75,6 @@ export async function POST({ request, locals }) {
       let remembered = false
       let text = ''
       const queries = []
-      const userId = locals?.user?.id ?? null
       const conversationId = typeof body?.conversationId === 'string' && /^[\w-]{1,64}$/.test(body.conversationId) ? body.conversationId : null
       let agent
       try {
@@ -102,7 +106,7 @@ export async function POST({ request, locals }) {
 
         const answered = reported || (remembered && !text.includes('---PLAN---'))
         if (answered) saveTurn(userId, conversationId, { question: prompt, answer: splitPlanAndConclusion(text).conclusion.split('---INSIGHT---')[0].trim(), queries })
-        write(answered ? { type: 'done' } : { type: 'awaiting_approval' })
+        write(answered ? { type: 'done' } : { type: 'awaiting_approval', planId: proposePlan({ userId, prompt, plan: splitPlanAndConclusion(text).plan || text.trim() }) })
       } catch (error) {
         console.error('[bi-agent] report failed:', error)
         write({ type: 'error', message: error?.status && error.status < 500 ? error.message : 'El agente no pudo responder. Intenta de nuevo.' })

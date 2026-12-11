@@ -39,15 +39,15 @@ const EXPECTED = [
   [[1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]],
 ]
 
-const run = (sql, preset) => queryDatabase(sql, preset ? resolveDatePreset(preset) : undefined).rows
+const run = async (sql, preset) => (await queryDatabase(sql, preset ? resolveDatePreset(preset) : undefined)).rows
 
-test('preguntas de referencia: al menos 15, con SQL válido y resultado esperado', () => {
+test('preguntas de referencia: al menos 15, con SQL válido y resultado esperado', async () => {
   assert.ok(QUESTIONS.length >= 15)
   assert.equal(QUESTIONS.length, EXPECTED.length)
-  QUESTIONS.forEach(([question, preset, sql], i) => {
+  for (const [i, [question, preset, sql]] of QUESTIONS.entries()) {
     validateSql(sql)
-    assert.deepEqual(run(sql, preset).map(Object.values), EXPECTED[i], question)
-  })
+    assert.deepEqual((await run(sql, preset)).map(Object.values), EXPECTED[i], question)
+  }
 })
 
 test('periodos: los calcula el código y son inclusivos', () => {
@@ -60,36 +60,36 @@ test('periodos: los calcula el código y son inclusivos', () => {
   assert.throws(() => resolveDatePreset('last_week', {}, now), /desconocido/)
 })
 
-test('la herramienta del agente recibe el periodo y rechaza fechas calculadas en SQL', () => {
+test('la herramienta del agente recibe el periodo y rechaza fechas calculadas en SQL', async () => {
   const reports = []
   const tool = createBiTools((r) => reports.push(r)).find((t) => t.name === 'run_bi_query')
   const base = { title: 't', chart: 'table' }
-  tool.execute({ ...base, sql: 'SELECT COUNT(DISTINCT date) AS dias FROM pauta_diaria WHERE date BETWEEN :since AND :until', period: { preset: 'last_7d' } })
+  await tool.execute({ ...base, sql: 'SELECT COUNT(DISTINCT date) AS dias FROM pauta_diaria WHERE date BETWEEN :since AND :until', period: { preset: 'last_7d' } })
   assert.equal(reports[0].rows[0].dias, 7)
   assert.deepEqual(reports[0].period, resolveDatePreset('last_7d'))
-  assert.throws(() => tool.execute({ ...base, sql: "SELECT date FROM pauta_diaria WHERE date >= date('now','-7 day')" }), /period/)
-  assert.throws(() => tool.execute({ ...base, sql: 'SELECT date FROM pauta_diaria WHERE date >= :since' }), /period/)
+  await assert.rejects(async () => tool.execute({ ...base, sql: "SELECT date FROM pauta_diaria WHERE date >= date('now','-7 day')" }), /period/)
+  await assert.rejects(async () => tool.execute({ ...base, sql: 'SELECT date FROM pauta_diaria WHERE date >= :since' }), /period/)
 })
 
-test('ratios: cociente de sumas en catálogo, consultas verificadas y exportación', () => {
+test('ratios: cociente de sumas en catálogo, consultas verificadas y exportación', async () => {
   const { metrics, verifiedQueries } = searchBiCatalog('ctr cpc cpm meta', 50)
   assert.equal(metrics.find((m) => m.name === 'meta_ctr').expression_sql, METRICS.ctr)
   for (const { sql } of verifiedQueries) assert.doesNotMatch(sql, /AVG\((ctr|cpc|cpm|frequency)\)/i)
   const range = resolveDatePreset('last_30d')
-  const raw = run('SELECT SUM(clicks) AS c, SUM(impressions) AS i FROM meta_ad_insights WHERE date BETWEEN :since AND :until', 'last_30d')[0]
+  const raw = (await run('SELECT SUM(clicks) AS c, SUM(impressions) AS i FROM meta_ad_insights WHERE date BETWEEN :since AND :until', 'last_30d'))[0]
   const { rows } = getMetaExportRows({ level: 'campaign', fields: ['ctr', 'clicks', 'impressions'], ...range })
   for (const row of rows) assert.ok(Math.abs(row.ctr - (row.clicks * 100) / row.impressions) < 1e-9)
   assert.equal(rows.reduce((s, r) => s + r.clicks, 0), raw.c)
 })
 
-test('permisos por red: el agente solo ve las filas de pauta permitidas', () => {
-  const only = (domains) => (sql) => queryDatabase(sql, undefined, { domains }).rows
-  assert.deepEqual(only(['tiktok'])('SELECT DISTINCT network FROM pauta_diaria'), [{ network: 'tiktok' }])
-  assert.throws(() => only(['tiktok'])('SELECT * FROM main.pauta_diaria'), /Schema-qualified/)
-  assert.throws(() => only(['tiktok'])('SELECT * FROM pauta_redes'), /not documented/)
-  assert.throws(() => only(['instagram'])('SELECT * FROM pauta_diaria'), /not documented/)
+test('permisos por red: el agente solo ve las filas de pauta permitidas', async () => {
+  const only = (domains) => async (sql) => (await queryDatabase(sql, undefined, { domains })).rows
+  assert.deepEqual((await only(['tiktok'])('SELECT DISTINCT network FROM pauta_diaria')), [{ network: 'tiktok' }])
+  await assert.rejects(async () => only(['tiktok'])('SELECT * FROM main.pauta_diaria'), /Schema-qualified/)
+  await assert.rejects(async () => only(['tiktok'])('SELECT * FROM pauta_redes'), /not documented/)
+  await assert.rejects(async () => only(['instagram'])('SELECT * FROM pauta_diaria'), /not documented/)
   // El límite es de la petición: no queda pegado para la siguiente.
-  assert.ok(run('SELECT DISTINCT network FROM pauta_diaria').length > 1)
+  assert.ok((await run('SELECT DISTINCT network FROM pauta_diaria')).length > 1)
 })
 
 test('cruce pauta contra CRM: marca lo que no coincide', () => {
