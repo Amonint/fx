@@ -4,7 +4,9 @@ import DemoBadge from './DemoBadge'
 import EChartFrame from './charts/EChartFrame'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { api, count, money, useApi } from '@/lib/useApi'
+import { count, dateRange, money, shortDate } from '@/lib/format.mjs'
+import { NETWORK_NAMES } from '@/lib/model.mjs'
+import { api, useApi } from '@/lib/useApi'
 import { cn } from '@/lib/utils'
 
 export type Goal = {
@@ -14,7 +16,7 @@ export type Goal = {
 }
 type State = { goals: Goal[]; campaigns: { network: string; campaign_name: string }[] }
 
-const NETWORKS: Record<string, string> = { meta: 'Meta Ads', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
+const NETWORKS: Record<string, string> = Object.fromEntries((['meta', 'tiktok', 'linkedin', 'x'] as const).map((n) => [n, NETWORK_NAMES[n]]))
 const METRIC = { spend: 'Inversión', leads: 'Leads', cpl: 'CPL' }
 const STATUS: Record<string, [string, string]> = {
   en_ritmo: ['En ritmo', 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'], adelantado: ['Adelantada', 'bg-brand-soft text-primary'],
@@ -49,7 +51,7 @@ function GoalCard({ g, onDelete }: { g: Goal; onDelete: () => void }) {
   return (
     <Card>
       <CardHeader>
-        <CardDescription>{METRIC[g.metric]} · {g.network ? NETWORKS[g.network] : 'Todas las redes'} · {g.since} a {g.until}</CardDescription>
+        <CardDescription>{METRIC[g.metric]} · {g.network ? NETWORKS[g.network] : 'Todas las redes'} · {dateRange(g)}</CardDescription>
         <CardTitle className="flex flex-wrap items-center gap-2">{name}<span className={cn('rounded-full px-2 py-0.5 text-xs', tone)}>{label}</span>{g.demo && <DemoBadge label="Meta de demostración" />}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -74,7 +76,7 @@ function GoalCard({ g, onDelete }: { g: Goal; onDelete: () => void }) {
         </dl>
         {g.metric !== 'cpl' && <EChartFrame option={chart(g) as never} height={200} />}
         <div className="flex items-center justify-between">
-          <p className="text-muted-foreground text-xs">{g.asOf ? `Datos hasta el ${g.asOf} · día ${g.elapsed} de ${g.totalDays}` : 'El periodo aún no tiene días cerrados.'}</p>
+          <p className="text-muted-foreground text-xs">{g.asOf ? `Datos hasta el ${shortDate(g.asOf)} · día ${g.elapsed} de ${g.totalDays}` : 'El periodo aún no tiene días cerrados.'}</p>
           <Button variant="ghost" size="icon-sm" aria-label={`Eliminar meta de ${METRIC[g.metric]} ${name}`} onClick={onDelete}><Trash2 /></Button>
         </div>
       </CardContent>
