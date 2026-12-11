@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { buildDualAxisLineOption, buildHorizontalBarOption } from '../lib/echarts-options.mjs'
 import EChartFrame from './charts/EChartFrame'
 import { inputClass } from './session'
-import { Panel } from './ui/panel'
+import { Panel, showDetail } from './ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -84,7 +84,8 @@ export default function DashboardView({ query, red, match }: { query: string; re
     <section className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {KPIS.map(([key, label, show]) => (
-          <Card key={key}>
+          <Card key={key} className="relative">
+            <button type="button" aria-label={`${label}: ver en la lista de campañas`} onClick={() => showDetail('campanas-lista')} className="hover:bg-subtle/40 absolute inset-0 rounded-[inherit]" />
             <CardHeader>
               <CardDescription>{label}</CardDescription>
               <CardTitle className="text-xl tabular-nums sm:text-2xl">{show(shown(key))}</CardTitle>
@@ -102,7 +103,7 @@ export default function DashboardView({ query, red, match }: { query: string; re
         {byNetwork && <Panel title="¿Dónde se invierte?" question="Inversión por red en el mismo periodo." option={byNetwork} height={280} />}
       </div>
 
-      <Card>
+      <Card id="campanas-lista" tabIndex={-1} className="scroll-mt-28">
         <CardHeader><CardTitle className="text-base">Campañas ({rows.length})</CardTitle><CardDescription>Toca una campaña para ver su tendencia y anuncios.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">

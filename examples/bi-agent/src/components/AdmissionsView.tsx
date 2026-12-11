@@ -8,6 +8,7 @@ import { count, dateRange, percent } from '@/lib/format.mjs'
 import { resolvePeriod } from '@/lib/period.mjs'
 import { useHashRoute } from '@/lib/useHashRoute'
 import { api } from '@/lib/useApi'
+import { showDetail } from './ui/panel'
 
 // Como useApi, pero al cambiar de periodo descarta la respuesta anterior si llega tarde. url null: no pide nada.
 export function useJson<T>(url: string | null) {
@@ -53,7 +54,9 @@ export default function AdmissionsView() {
         <div className="space-y-2">
           <ol className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {STAGES.map(([key, name], i) => (
-              <li key={key} className="border-border bg-surface rounded-xl border p-4">
+              <li key={key} className="border-border bg-surface relative rounded-xl border p-4">
+                {/* ponytail: el CRM no desglosa contactados ni inscritos; sin detalle no hay enlace. */}
+                {(key === 'leads' || key === 'enrolled') && <button type="button" aria-label={`${name}: ver el desglose`} onClick={() => showDetail('admisiones-desglose')} className="hover:bg-subtle/40 absolute inset-0 rounded-xl" />}
                 <p className="text-muted-foreground text-xs">{name}</p>
                 <p className="text-foreground text-2xl font-semibold tabular-nums">{count(data.stages[key])}</p>
                 <p className="text-muted-foreground text-xs">{i ? `${percent(data.stages[key], data.stages[STAGES[i - 1][0]])} de ${STAGES[i - 1][1].toLowerCase()}` : 'ingresados'}</p>
@@ -63,7 +66,7 @@ export default function AdmissionsView() {
           <p className="text-muted-foreground text-sm">Descartados: {count(data.stages.discarded)} ({percent(data.stages.discarded, data.stages.leads)} de los leads).</p>
         </div>
 
-        <Card>
+        <Card id="admisiones-desglose" tabIndex={-1} className="scroll-mt-28">
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle className="flex flex-wrap items-center gap-2 text-base">Matrícula por {label.toLowerCase()} <Badge variant="outline">Reparto de demostración</Badge></CardTitle>
             <label className="text-muted-foreground flex items-center gap-2 text-xs">Dimensión

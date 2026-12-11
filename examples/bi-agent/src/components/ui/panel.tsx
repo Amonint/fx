@@ -27,3 +27,10 @@ export function SectionNav({ label, items }: { label: string; items: { href: str
     </nav>
   )
 }
+
+// Una cifra lleva a su detalle en la misma pantalla. Es un botón: el hash ya lo usa el enrutado.
+export function showDetail(id: string) {
+  const el = document.getElementById(id)
+  el?.scrollIntoView({ block: 'start' })
+  el?.focus({ preventScroll: true })
+}
