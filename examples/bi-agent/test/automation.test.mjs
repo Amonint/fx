@@ -75,13 +75,13 @@ test('la descarga de Meta sigue todas las páginas y falla ante una respuesta si
   await assert.rejects(fetchMetaRows('act_1', {}, async () => ({ error: { message: 'token vencido' } })), /token vencido/)
 })
 
-test('«hoy» es la fecha de Ecuador y los periodos de las redes terminan hoy', () => {
+test('«hoy» es la fecha de Ecuador y los periodos de las redes terminan ayer', () => {
   assert.equal(ecuadorToday(new Date('2026-03-11T04:59:00Z')), '2026-03-10')
   assert.equal(ecuadorToday(new Date('2026-03-11T05:00:00Z')), '2026-03-11')
   assert.deepEqual(resolveDatePreset('today', {}, new Date('2026-03-11T01:00:00Z')), { since: '2026-03-10', until: '2026-03-10' })
   for (const [network, days] of [['tiktok', 30], ['linkedin', 30], ['x', 7]]) {
     const d = dashboards[network]({ today: '2027-05-20' })
-    assert.deepEqual(d.period, { from: addDays('2027-05-20', 1 - days), to: '2027-05-20' }, network)
+    assert.deepEqual(d.period, { from: addDays('2027-05-20', -days), to: '2027-05-19' }, network)
     assert.ok(d.flat[0].rows.every((r) => r.date >= d.period.from && r.date <= d.period.to), network)
   }
 })

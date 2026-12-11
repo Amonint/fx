@@ -8,6 +8,8 @@ import { PAUTA_CPL } from './metrics.mjs'
 import { ecuadorToday } from './today.mjs'
 
 export const DEFAULT_THRESHOLDS = { cplMax: 20, minSpendNoLeads: 50 }
+// Objetivos que no buscan formularios: su CPL y sus «cero leads» no dicen nada. NULL (Meta) cuenta como captación.
+export const NON_LEAD_OBJECTIVES = ['BRAND_AWARENESS', 'REACH', 'VIDEO_VIEWS', 'ENGAGEMENT', 'TRAFFIC', 'WEBSITE_VISITS', 'WEBSITE_CONVERSIONS']
 export const NETWORK_NAMES = { meta: 'Meta Ads', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads', instagram: 'Instagram', crm: 'CRM' }
 const money = (v) => `$${v.toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })}`
 
@@ -22,7 +24,7 @@ export function saveThresholds({ cplMax, minSpendNoLeads } = {}) {
 
 // Condiciones de los últimos 7 días cerrados (hasta ayer), la misma ventana que usa el informe del día.
 function conditions(now) {
-  const { since, until } = resolveDatePreset('last_7d', {}, new Date(now.getTime() - 86400000))
+  const { since, until } = resolveDatePreset('last_7d', {}, now)
   const { cplMax, minSpendNoLeads } = getThresholds()
   const today = ecuadorToday(now)
   const goals = appStore().prepare("SELECT network, campaign_name, target FROM goals WHERE metric = 'cpl' AND since <= ? AND until >= ?").all(today, today)
@@ -30,10 +32,12 @@ function conditions(now) {
   const db = openDatabase(null)
   try {
     const metaTargets = new Map(db.prepare('SELECT campaign_name, AVG(target_cpl) AS target FROM meta_ad_insights WHERE target_cpl > 0 GROUP BY campaign_name').all().map((r) => [r.campaign_name, r.target]))
-    const campaigns = db.prepare(`SELECT network, campaign_name, ${PAUTA_CPL} AS cpl FROM pauta_diaria WHERE date BETWEEN ? AND ? GROUP BY network, campaign_name HAVING SUM(leads) > 0`).all(since, until)
+    const campaigns = db.prepare(`SELECT network, campaign_name, MAX(objective) AS objective, ${PAUTA_CPL} AS cpl FROM pauta_diaria WHERE date BETWEEN ? AND ? GROUP BY network, campaign_name HAVING SUM(leads) > 0`).all(since, until)
     for (const c of campaigns) {
       // El umbral más específico gana: meta de la campaña, objetivo fijado en Meta, meta de la red, umbral general.
       const own = goals.find((g) => g.campaign_name === c.campaign_name && (!g.network || g.network === c.network))
+      // Una meta de CPL puesta a mano en la campaña manda sobre su objetivo.
+      if (!own && NON_LEAD_OBJECTIVES.includes(c.objective)) continue
       const meta = c.network === 'meta' ? metaTargets.get(c.campaign_name) : undefined
       const network = goals.find((g) => !g.campaign_name && g.network === c.network)
       const [limit, source] = own ? [own.target, 'meta de la campaña'] : meta ? [meta, 'objetivo de la campaña'] : network ? [network.target, 'meta de la red'] : [cplMax, 'umbral general']
@@ -44,7 +48,7 @@ function conditions(now) {
       })
     }
     // SUM(leads) = 0 deja fuera a las redes que no reportan leads (NULL).
-    const ads = db.prepare('SELECT network, campaign_name, adset_name, ad_name, SUM(spend) AS spend FROM pauta_diaria WHERE date BETWEEN ? AND ? GROUP BY network, campaign_name, adset_name, ad_name HAVING SUM(leads) = 0 AND SUM(spend) >= ?').all(since, until, minSpendNoLeads)
+    const ads = db.prepare('SELECT network, campaign_name, adset_name, ad_name, SUM(spend) AS spend FROM pauta_diaria WHERE date BETWEEN ? AND ? AND (objective IS NULL OR objective NOT IN (SELECT value FROM json_each(?))) GROUP BY network, campaign_name, adset_name, ad_name HAVING SUM(leads) = 0 AND SUM(spend) >= ?').all(since, until, JSON.stringify(NON_LEAD_OBJECTIVES), minSpendNoLeads)
     for (const a of ads) {
       out.push({
         key: `sin_leads|${a.network}|${a.campaign_name}|${a.adset_name}|${a.ad_name}`, kind: 'sin_leads', severity: 'media', network: a.network, campaign: a.campaign_name,

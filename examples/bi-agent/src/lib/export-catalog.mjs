@@ -53,7 +53,8 @@ export const DATE_PRESETS = [
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const isDay = (s) => ISO_DAY.test(s ?? '') && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s
 
-// Las fechas las calcula el código, nunca el modelo. Los rangos son inclusivos: «últimos 7 días» son 7 días contando hoy.
+// Las fechas las calcula el código, nunca el modelo. Los rangos son inclusivos y «últimos N días» son días cerrados:
+// «últimos 7 días» son los 7 que terminan ayer en Ecuador.
 export function resolveDatePreset(preset, { since, until } = {}, now = new Date()) {
   if (preset === 'custom') {
     if (!isDay(since) || !isDay(until) || since > until) throw new Error('Rango de fechas inválido (usa AAAA-MM-DD, desde <= hasta).')
@@ -68,7 +69,8 @@ export function resolveDatePreset(preset, { since, until } = {}, now = new Date(
   if (preset === 'maximum') return { since: '1970-01-01', until: day(0) }
   const length = { today: 1, last_7d: 7, last_30d: 30, last_90d: 90, last_6m: 182 }[preset]
   if (!length) throw new Error(`Periodo desconocido: ${preset}`)
-  return { since: day(1 - length), until: day(0) }
+  if (preset === 'today') return { since: day(0), until: day(0) }
+  return { since: day(-length), until: day(-1) }
 }
 
 export const PERIOD_PRESETS = ['today', 'yesterday', 'last_7d', 'last_30d', 'last_90d', 'last_6m', 'this_month', 'last_month', 'maximum', 'custom']

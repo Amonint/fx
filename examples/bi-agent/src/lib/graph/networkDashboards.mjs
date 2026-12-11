@@ -22,14 +22,14 @@ const div = (a, b) => (b ? a / b : 0)
 export function getTikTokDashboard({ today = ecuadorToday() } = {}) {
   const mock = createTikTokMock({ days: 243 })
   const shift = daysBetween(DEFAULT_END_DATE, today)
-  const period = { from: addDays(today, -29), to: today }
+  const period = { from: addDays(today, -30), to: addDays(today, -1) } // días cerrados
   const get = (path, query) => {
     const res = mock.handle({ method: 'GET', path: `/open_api/v1.3${path}`, query: { advertiser_id: ADVERTISER_ID, ...query } })
     if (res.body.code !== 0) throw new Error(`TikTok ${path}: ${res.body.message}`)
     return res.body.data
   }
   const report = (level, dims, metrics) => get('/report/integrated/get/', {
-    report_type: 'BASIC', data_level: level, dimensions: J(dims), metrics: J(metrics), start_date: addDays(DEFAULT_END_DATE, -29), end_date: DEFAULT_END_DATE, page_size: '1000',
+    report_type: 'BASIC', data_level: level, dimensions: J(dims), metrics: J(metrics), start_date: addDays(DEFAULT_END_DATE, -30), end_date: addDays(DEFAULT_END_DATE, -1), page_size: '1000',
   }).list
   const M = ['spend', 'impressions', 'clicks', 'reach', 'conversion']
   const daily = redate(report('AUCTION_ADVERTISER', ['advertiser_id', 'stat_time_day'], M)
@@ -82,8 +82,8 @@ const restliDay = (iso) => { const [year, month, day] = iso.split('-').map(Numbe
 export function getLinkedInDashboard({ today = ecuadorToday() } = {}) {
   const lastDay = addDays('1970-01-01', Math.max(...buildLinkedInDataset().facts.map((f) => f.day)))
   const shift = daysBetween(lastDay, today)
-  const DR = `(start:${restliDay(addDays(lastDay, -29))},end:${restliDay(lastDay)})`
-  const period = { from: addDays(today, -29), to: today }
+  const DR = `(start:${restliDay(addDays(lastDay, -30))},end:${restliDay(addDays(lastDay, -1))})`
+  const period = { from: addDays(today, -30), to: addDays(today, -1) } // días cerrados
   const call = (path, query) => {
     const res = handleLinkedIn({ method: 'GET', path, query, headers: LI_HEADERS })
     if (res.status !== 200) throw new Error(`LinkedIn ${path}: ${res.body.message}`)
@@ -167,10 +167,12 @@ export function getXDashboard({ today = ecuadorToday() } = {}) {
     return res.body ?? res
   }
   const data = (path, query) => get(path, query).data
-  const acc = data('accounts')[0]
-  const campaigns = data(`accounts/${acc.id}/campaigns`)
+  // La cuenta en USD, la misma moneda que suman Inicio y pauta_diaria.
+  const withCampaigns = data('accounts').map((a) => ({ acc: a, campaigns: data(`accounts/${a.id}/campaigns`) }))
+  const { acc, campaigns } = withCampaigns.find((a) => a.campaigns[0]?.currency === 'USD')
   const lineItems = data(`accounts/${acc.id}/line_items`)
-  const end = midnight(Date.parse(`${LAST_X_DAY}T12:00:00Z`) + 86400000, acc.timezone), start = end - 7 * 86400000
+  // LAST_X_DAY se pinta como «hoy»: la ventana termina al empezar ese día.
+  const end = midnight(Date.parse(`${LAST_X_DAY}T12:00:00Z`), acc.timezone), start = end - 7 * 86400000
   const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z')
   // La API admite 1 a 20 entity_ids por petición: se trocea.
   const stats = (entity, ids, groups, granularity) => {
@@ -210,7 +212,7 @@ export function getXDashboard({ today = ecuadorToday() } = {}) {
   const withEr = (rows) => rows.map((r) => ({ ...r, engagementRate: r2(div(r.engagements, r.impressions) * 100) }))
   const sum = (k) => byCampaign.reduce((s, c) => s + c[k], 0)
   return {
-    network: 'x', account: acc.name, currency: campaigns[0]?.currency ?? 'USD', period: { from: addDays(today, -6), to: today },
+    network: 'x', account: acc.name, currency: campaigns[0]?.currency ?? 'USD', period: { from: addDays(today, -7), to: addDays(today, -1) },
     flat: [
       { table: 'x_ads_daily', description: 'X Ads API stats/accounts/:id, entity CAMPAIGN, granularity DAY, last 7 days (sync limit), summed over campaigns.', rows: daily },
       { table: 'x_ads_campaigns', description: 'X Ads API stats entity CAMPAIGN, granularity TOTAL, metric groups ENGAGEMENT and BILLING (spend = billed_charge_local_micro / 1e6). engagementRate is derived by the app.', rows: withEr(byCampaign), derived: ['engagementRate'] },

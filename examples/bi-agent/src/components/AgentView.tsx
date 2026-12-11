@@ -41,7 +41,7 @@ function recommendations(report: any): RecommendationOption[] {
   ]
 }
 
-export default function AgentView({ accountChannel, quickPrompts = defaultQuickPrompts }: { accountChannel?: string; quickPrompts?: string[] }) {
+export default function AgentView({ quickPrompts = defaultQuickPrompts }: { quickPrompts?: string[] }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
@@ -97,14 +97,13 @@ export default function AgentView({ accountChannel, quickPrompts = defaultQuickP
   async function send(text: string) {
     if (!text.trim() || busy) return
     setBusy(true)
-    const scoped = accountChannel ? `Cuenta activa: ${accountChannel}. ${text}` : text
     const agentId = crypto.randomUUID()
     setMessages((previous) => [
       ...previous,
       { id: crypto.randomUUID(), role: 'user', text },
-      { id: agentId, role: 'agent', question: scoped, state: initialAgentState(), showTable: false },
+      { id: agentId, role: 'agent', question: text, state: initialAgentState(), showTable: false },
     ])
-    await stream({ prompt: scoped }, agentId)
+    await stream({ prompt: text }, agentId)
   }
 
   async function decide(message: Extract<Message, { role: 'agent' }>, decision: 'approve' | 'reject', feedback?: string) {

@@ -52,7 +52,7 @@ export default function AppShell() {
                 <h1 className="text-foreground text-2xl font-semibold tracking-tight">Agente IA</h1>
                 <p className="text-muted-foreground mt-1 text-sm">Pregunta en lenguaje natural sobre tus cuentas conectadas.</p>
               </div>
-              <AgentView accountChannel="Meta Ads (red: meta, account_id demo)" />
+              <AgentView />
             </section>
           )}
           {route.name === 'exportar' && <ExportView />}

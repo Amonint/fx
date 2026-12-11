@@ -17,7 +17,7 @@ Dolor: hoy descargan datos red por red y los cargan a mano en Power BI. El siste
 ## Fase 1: cimientos (un agente)
 
 1. **Métricas con una sola definición.** Corrige `meta_ctr` (hoy `AVG(ctr)`; debe ser `SUM(clicks)/SUM(impressions)`) y cualquier otro promedio de ratios (CTR, CPC, CPM, también en `export-catalog.mjs`). Dashboard, chat y exportación usan la misma.
-2. **Periodos resueltos por código.** «Últimos 7 días» son 7 días (hoy suma 8). La herramienta del agente recibe un preset o rango y el código calcula las fechas.
+2. **Periodos resueltos por código.** «Últimos 7 días» son 7 días cerrados, hasta ayer. La herramienta del agente recibe un preset o rango y el código calcula las fechas.
 3. **Tabla unificada de pauta** (todas las redes): fecha, red, cuenta, campaña, conjunto, anuncio, inversión, impresiones, clics, leads.
 4. **CRM de demostración**: leads y matrículas con nombre de campaña (nomenclatura tipo `MKT MEL 2026-1 HOMOLOGACION`), zona (1 a 7), ciudad, centro, carrera, estado y fecha. Los nombres de campaña deben coincidir con los de la pauta, con algunos casos sin coincidencia a propósito para mostrarlos.
 5. **Frescura**: fecha de última sincronización consultable por API.
