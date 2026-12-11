@@ -1,23 +1,26 @@
 import { useState } from 'react'
 import { Plus, RefreshCw, X } from 'lucide-react'
-import BrandLogo, { type Brand } from './BrandLogo'
+import BrandLogo from './BrandLogo'
 import DemoBadge from './DemoBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api, count, useApi, when } from '@/lib/useApi'
+import { count, when } from '@/lib/format.mjs'
+import { AREAS, type Source } from '@/lib/model.mjs'
+import { SOURCE_STATUS } from '@/lib/status'
+import { api, useApi } from '@/lib/useApi'
 import { cn } from '@/lib/utils'
 
-type Source = { source: string; syncedAt: string | null; demo: boolean; status: string; error: string | null }
 type Run = { id: number; source: string; started_at: string; status: string; rows: number | null; error: string | null; demo: number; trigger_kind: string }
 type State = { schedule: { enabled: boolean; times: string[] }; next: string | null; history: Run[] }
 
-const NAMES: Record<string, string> = { meta: 'Meta Ads', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads', crm: 'CRM' }
 const input = 'border-border bg-background text-foreground rounded-lg border px-2 py-1 text-sm'
-const dot = (status: string) => <span className={cn('inline-block size-2 shrink-0 rounded-full', status === 'ok' ? 'bg-emerald-500' : 'bg-destructive')} />
+const dot = (status: string) => <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-full', status === 'ok' ? 'bg-emerald-500' : status === 'not_connected' ? 'bg-muted-foreground/40' : 'bg-destructive')} />
+const areas = (ids: Source['usedIn']) => ids.map((id) => AREAS.find((a) => a.id === id)?.label).join(', ') || 'Ninguna'
 
+// Fuentes: el estado sale solo de /api/sources; aquí no se conecta ni desconecta nada.
 export default function SyncView() {
-  const sources = useApi<{ sources: Source[] }>('/api/sync/status')
+  const sources = useApi<Source[]>('/api/sources')
   const state = useApi<State>('/api/sync/schedule')
   const [draft, setDraft] = useState<State['schedule'] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -34,6 +37,8 @@ export default function SyncView() {
       setNotice(failed ? `Terminó con ${failed} fuente(s) con error.` : 'Todas las fuentes se sincronizaron.')
       await Promise.all([sources.reload(), state.reload()])
       window.dispatchEvent(new Event('bi:alerts'))
+      // La barra superior y la insignia releen /api/sources con este evento (useSources).
+      window.dispatchEvent(new Event('hashchange'))
     } catch (e) {
       setNotice((e as Error).message)
     } finally {
@@ -55,28 +60,40 @@ export default function SyncView() {
     <section className="w-full space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-foreground text-2xl font-semibold tracking-tight">Sincronización</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Los datos se actualizan solos a las horas programadas (hora de Ecuador).</p>
+          <h1 className="text-foreground text-2xl font-semibold tracking-tight">Fuentes</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Qué datos hay, hasta cuándo llegan y dónde se usan. Se actualizan solos a las horas programadas (hora de Ecuador).</p>
         </div>
         <div className="flex items-center gap-3">
-          {sources.data?.sources.some((s) => s.demo) && <DemoBadge />}
+          {sources.data?.some((s) => s.demo) && <DemoBadge />}
           <Button onClick={syncNow} disabled={busy || Boolean(error)}><RefreshCw className={cn('size-4', busy && 'animate-spin')} />{busy ? 'Sincronizando…' : 'Sincronizar ahora'}</Button>
         </div>
       </div>
       {error && <p className="text-destructive text-sm">{error}</p>}
       {notice && <p role="status" className="bg-brand-soft text-foreground rounded-lg px-3 py-2 text-sm">{notice}</p>}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {sources.data?.sources.map((s) => (
-          <Card key={s.source}>
-            <CardContent className="space-y-2">
-              <div className="text-foreground flex items-center gap-2 font-semibold">{s.source !== 'crm' && <BrandLogo brand={s.source as Brand} className="size-4" />}{NAMES[s.source]}<span className="ml-auto">{dot(s.status)}</span></div>
-              <p className="text-foreground text-sm">{when(s.syncedAt)}</p>
-              <p className="text-muted-foreground text-xs">{s.status !== 'ok' ? s.error : s.demo ? 'Datos de demostración' : 'Datos de la plataforma'}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <Card>
+        <CardContent className="overflow-x-auto">
+          {!sources.data ? <p className="text-muted-foreground text-sm">{sources.error ? 'No se pudo leer el estado de las fuentes.' : 'Cargando…'}</p> : (
+            <Table>
+              <TableHeader><TableRow><TableHead>Fuente</TableHead><TableHead>Estado</TableHead><TableHead className="hidden sm:table-cell">Datos al</TableHead><TableHead className="hidden sm:table-cell">Usada en</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {sources.data.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium whitespace-normal"><span className="flex items-center gap-2"><BrandLogo brand={s.id === 'crm' || s.id === 'hubspot' ? 'db' : s.id} className="size-4" />{s.name}</span></TableCell>
+                    <TableCell className="whitespace-normal">
+                      <span className="flex items-center gap-1.5 whitespace-nowrap">{dot(s.status)}{SOURCE_STATUS[s.status]}{s.demo && ' · demo'}</span>
+                      {s.dataThrough && <span className="text-muted-foreground block text-xs whitespace-nowrap sm:hidden">al {when(s.dataThrough)}</span>}
+                      {s.error && <span className="text-destructive block text-xs">{s.error}</span>}
+                    </TableCell>
+                    <TableCell className="hidden whitespace-nowrap tabular-nums sm:table-cell">{when(s.dataThrough)}</TableCell>
+                    <TableCell className="text-muted-foreground hidden sm:table-cell">{areas(s.usedIn)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       {schedule && (
         <Card>
@@ -108,7 +125,7 @@ export default function SyncView() {
                 {state.data.history.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="whitespace-nowrap">{when(r.started_at)}</TableCell>
-                    <TableCell>{NAMES[r.source]}</TableCell>
+                    <TableCell>{sources.data?.find((s) => s.id === r.source)?.name ?? r.source}</TableCell>
                     <TableCell><span className="flex items-center gap-1.5">{dot(r.status)}{r.status === 'ok' ? 'Correcta' : 'Fallida'}</span></TableCell>
                     <TableCell className="tabular-nums">{count(r.rows)}</TableCell>
                     <TableCell>{r.trigger_kind === 'programada' ? 'Programada' : 'Manual'}{r.demo ? ' · demostración' : ''}</TableCell>

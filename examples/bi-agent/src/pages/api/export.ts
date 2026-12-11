@@ -3,7 +3,8 @@ import { datasets, networkTables, runExport, toCsv, toXlsx } from '../../lib/exp
 
 export async function GET({ url }: { url: URL }) {
   const network = url.searchParams.get('network')
-  if (network && network !== 'meta') {
+  // Con ?network=… devuelve las tablas de esa red (Meta incluida); sin él, el catálogo por campos de Meta.
+  if (network) {
     const tables = networkTables(network)
     if (!tables.length) return Response.json({ error: 'Red desconocida.' }, { status: 400 })
     return Response.json({ tables })

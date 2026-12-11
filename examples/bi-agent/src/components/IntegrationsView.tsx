@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import BrandLogo from './BrandLogo'
 import PowerBiUnifiedPanel from './PowerBiUnifiedPanel'
 import { navigate } from '@/lib/useHashRoute'
+import { count, when } from '@/lib/format.mjs'
 import { cn } from '@/lib/utils'
 
 type Status = { enabled: boolean; tokenHint: string | null; tokenCreatedAt: string | null }
@@ -39,12 +40,12 @@ function FeedCard({ feed, token, onDelete }: { feed: Feed; token: string | null;
 
   return (
     <li className="space-y-3 py-4">
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <BrandLogo brand={(feed.spec.network ?? 'meta') as 'meta'} className="mt-0.5 size-5" />
         <div className="min-w-0 flex-1">
           <p className="font-medium">{feed.name}{feed.id.startsWith('demo-') && <span className="bg-amber-soft ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium">Demostración</span>}</p>
           <p className="text-muted-foreground text-xs">{detail}</p>
-          <p className="text-muted-foreground text-xs">{feed.lastPulledAt ? `Última consulta ${new Date(feed.lastPulledAt).toLocaleString('es-EC')} · ${feed.pulls} consultas` : 'Aún no lo ha consultado Power BI'}{feed.lastRows != null && ` · ${feed.lastRows} filas`}</p>
+          <p className="text-muted-foreground text-xs">{feed.lastPulledAt ? `Última consulta ${when(feed.lastPulledAt)} · ${count(feed.pulls)} consultas` : 'Aún no lo ha consultado Power BI'}{feed.lastRows != null && ` · ${count(feed.lastRows)} filas`}</p>
         </div>
         <Button variant="ghost" size="sm" onClick={togglePreview}>{preview ? 'Ocultar' : 'Vista previa'}</Button>
         <Button variant="ghost" size="sm" aria-label={`Borrar ${feed.name}`} onClick={onDelete}><Trash2 className="size-4" /></Button>
@@ -59,7 +60,7 @@ function FeedCard({ feed, token, onDelete }: { feed: Feed; token: string | null;
         <div className="overflow-auto rounded-lg border">
           <table className="w-full text-xs"><thead className="bg-subtle"><tr>{preview.headers.map((h) => <th key={h} className="px-2 py-1.5 text-left font-medium">{h}</th>)}</tr></thead>
             <tbody>{preview.rows.map((r, i) => <tr key={i} className="border-t">{preview.headers.map((h) => <td key={h} className="px-2 py-1.5">{String(r[h] ?? '')}</td>)}</tr>)}</tbody></table>
-          <p className="text-muted-foreground border-t px-2 py-1.5 text-xs">Mostrando {preview.rows.length} de {preview.total} filas.</p>
+          <p className="text-muted-foreground border-t px-2 py-1.5 text-xs">Mostrando {preview.rows.length} de {count(preview.total)} filas.</p>
         </div>
       )}
     </li>
@@ -145,7 +146,7 @@ export default function IntegrationsView() {
       <Card><CardContent className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Feeds de datos</h2>
-          <Button size="sm" onClick={() => navigate('/exportar')}><Plus className="size-4" />Nuevo feed</Button>
+          <Button size="sm" onClick={() => navigate('/datos/exportar')}><Plus className="size-4" />Nuevo feed</Button>
         </div>
         {!feeds ? <p className="text-muted-foreground text-sm">Cargando…</p> : !feeds.length ? (
           <p className="text-muted-foreground py-4 text-sm">Aún no hay feeds. Crea uno desde Exportar datos eligiendo la red, los campos y la estructura.</p>

@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { downloadExport } from '@/lib/downloadExport'
+import { useUser } from './session'
 import { navigate } from '@/lib/useHashRoute'
+import { resolvePeriod } from '@/lib/period.mjs'
+import type { Query } from '@/lib/model.mjs'
 import { cn } from '@/lib/utils'
 import type { ExportParams } from '@/lib/downloadExport'
 
@@ -39,17 +42,28 @@ function Pick({ value, onChange, options }: { value: string; onChange: (v: strin
 const networks = [['meta', 'Meta Ads'], ['instagram', 'Instagram'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads']] as const
 type NetworkKey = (typeof networks)[number][0]
 
+// El periodo común (?periodo=) fija el rango inicial. Los relativos que el export entiende igual se conservan
+// (sirven para feeds); el resto pasa a fechas exactas, siempre días cerrados.
+function initialRange({ periodo, since, until }: Query) {
+  try {
+    const p = resolvePeriod(periodo, { since, until })
+    return ['last_7d', 'last_30d', 'last_90d', 'last_6m'].includes(p.preset) ? { preset: p.preset, since: '', until: '' } : { preset: 'custom', since: p.since, until: p.until }
+  } catch {
+    return { preset: 'last_30d', since: '', until: '' }
+  }
+}
+
 // Campos de Meta Ads con nivel, desglose y fechas. Reporta el spec al padre.
-function MetaPicker({ onSpec, onFeedBlocked }: { onSpec: (spec: Spec | null) => void; onFeedBlocked: (why: string | null) => void }) {
+function MetaPicker({ range, onSpec, onFeedBlocked }: { range: ReturnType<typeof initialRange>; onSpec: (spec: Spec | null) => void; onFeedBlocked: (why: string | null) => void }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [selected, setSelected] = useState<string[]>(['impressions', 'spend', 'leads'])
   const [open, setOpen] = useState<string[]>(['Métricas de costo', 'Métricas de rendimiento'])
   const [query, setQuery] = useState('')
   const [level, setLevel] = useState('campaign')
   const [breakdown, setBreakdown] = useState('none')
-  const [datePreset, setDatePreset] = useState('last_30d')
-  const [since, setSince] = useState('')
-  const [until, setUntil] = useState('')
+  const [datePreset, setDatePreset] = useState(range.preset)
+  const [since, setSince] = useState(range.since)
+  const [until, setUntil] = useState(range.until)
 
   useEffect(() => { fetch('/api/export').then((r) => r.json()).then(setCatalog) }, [])
   const allowed = breakdown === 'none' ? null : catalog?.breakdownFields[breakdown] ?? null
@@ -113,7 +127,10 @@ function MetaPicker({ onSpec, onFeedBlocked }: { onSpec: (spec: Spec | null) => 
   )
 }
 
-export default function ExportView() {
+export default function ExportView({ query }: { query: Query }) {
+  // El feed se administra en Power BI, que es solo de administrador.
+  const viewer = useUser()?.role === 'viewer'
+  const range = initialRange(query)
   const [network, setNetwork] = useState<NetworkKey>('meta')
   const [spec, setSpec] = useState<Spec | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
@@ -142,11 +159,11 @@ export default function ExportView() {
     setBusy(false)
     if (!res.ok) return setMsg({ text: data.error ?? 'No se pudo guardar el feed.', error: true })
     setNaming(false); setFeedName('')
-    navigate('/integraciones')
+    navigate('/datos/exportar/integraciones')
   }
 
   return (
-    <section className="w-full space-y-6 pb-24">
+    <section className="w-full space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-foreground text-2xl font-semibold tracking-tight">Exportar datos</h1>
@@ -164,11 +181,11 @@ export default function ExportView() {
         </div>
       </div>
 
-      {network === 'meta' ? <MetaPicker onSpec={setSpec} onFeedBlocked={setBlocked} /> : <NetworkExportPanel key={network} network={network} onSpec={setSpec} />}
+      {network === 'meta' ? <MetaPicker key={`${query.periodo}${query.since}${query.until}`} range={range} onSpec={setSpec} onFeedBlocked={setBlocked} /> : <NetworkExportPanel key={network} network={network} onSpec={setSpec} />}
 
-      <div className="border-border bg-surface/95 fixed right-0 bottom-0 left-60 z-30 flex flex-wrap items-center justify-between gap-4 border-t px-6 py-3 backdrop-blur">
+      <div className="border-border bg-surface/95 sticky bottom-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 backdrop-blur md:px-4 md:py-3">
         <p className={cn('text-sm', msg?.error ? 'text-destructive' : 'text-muted-foreground')}>{msg?.text ?? blocked ?? (spec ? `${networks.find(([k]) => k === network)?.[1]} · ${format.toUpperCase()} · ${structure === 'long' ? 'tabla larga' : 'tabla plana'}` : 'Elige al menos un campo.')}</p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="w-36"><Pick value={structure} onChange={setStructure} options={[{ value: 'flat', label: 'Tabla plana' }, { value: 'long', label: 'Tabla larga' }]} /></div>
           <div className="w-28"><Pick value={format} onChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'xlsx', label: 'XLSX' }]} /></div>
           {naming ? (
@@ -179,7 +196,7 @@ export default function ExportView() {
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => setNaming(true)} disabled={!spec || !!blocked}>Guardar como feed para Power BI</Button>
+              {!viewer && <Button variant="outline" onClick={() => setNaming(true)} disabled={!spec || !!blocked}>Guardar feed para Power BI</Button>}
               <Button onClick={download} disabled={busy || !spec}>{busy ? 'Generando…' : 'Descargar'}</Button>
             </>
           )}

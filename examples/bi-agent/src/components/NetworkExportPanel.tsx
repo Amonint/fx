@@ -9,8 +9,10 @@ export type ExportTable = { table: string; domain: string; description: string; 
 export function useNetworkTables(network: string) {
   const [tables, setTables] = useState<ExportTable[] | null>(null)
   useEffect(() => {
+    let current = true
     setTables(null)
-    fetch(`/api/export?network=${network}`).then((r) => r.json()).then((d) => setTables(d.tables ?? []))
+    fetch(`/api/export?network=${network}`).then((r) => r.json()).then((d) => current && setTables(d.tables ?? [])).catch(() => current && setTables([]))
+    return () => { current = false }
   }, [network])
   return tables
 }
