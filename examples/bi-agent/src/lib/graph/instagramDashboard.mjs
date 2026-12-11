@@ -5,15 +5,17 @@ import { handleInstagram, IG_USER_ID } from '../mock/instagram.mjs'
 
 const unix = (iso) => String(Math.floor(Date.parse(`${iso}T00:00:00Z`) / 1000))
 
-export function getInstagramDashboard(db) {
-  const { min, max } = db.prepare('SELECT MIN(date) AS min, MAX(date) AS max FROM instagram_account_insights').get()
-  const range = { since: unix(min), until: unix(max), period: 'day' }
+// Sin periodo usa toda la historia. Seguidores y demografía son la foto actual: la API no los da por fechas.
+export function getInstagramDashboard(db, { since, until } = {}) {
+  const all = db.prepare('SELECT MIN(date) AS min, MAX(date) AS max FROM instagram_account_insights').get()
+  const range = { since: unix(since ?? all.min), until: unix(until ?? all.max), period: 'day' }
   const totals = Object.fromEntries(
     handleInstagram(db, IG_USER_ID, 'insights', { ...range, metric: 'reach,views,total_interactions,profile_links_taps,likes,comments,shares,saves', metric_type: 'total_value' }).data.map((m) => [m.name, m.total_value.value]),
   )
   const reach = handleInstagram(db, IG_USER_ID, 'insights', { ...range, metric: 'reach', metric_type: 'time_series' }).data[0]
   const user = handleInstagram(db, IG_USER_ID, undefined, { fields: 'followers_count' })
   const medias = handleInstagram(db, IG_USER_ID, 'media', { fields: 'id,caption,media_type,media_product_type,timestamp,permalink', limit: '100' }).data
+    .filter((m) => (!since || m.timestamp.slice(0, 10) >= since) && (!until || m.timestamp.slice(0, 10) <= until))
   const mediaRanking = medias.map((m) => {
     const v = Object.fromEntries(handleInstagram(db, m.id, 'insights', { metric: 'reach,views,likes,comments,shares,saved,total_interactions' }).data.map((x) => [x.name, x.values[0].value]))
     return { mediaId: m.id, mediaType: m.media_type, mediaProductType: m.media_product_type, caption: m.caption, timestamp: m.timestamp, reach: v.reach, views: v.views, likes: v.likes, comments: v.comments, shares: v.shares, saved: v.saved, totalInteractions: v.total_interactions }

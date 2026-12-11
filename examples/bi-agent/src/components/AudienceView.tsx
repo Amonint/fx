@@ -1,16 +1,18 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { buildBarLineOption, buildPyramidOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
+import NetworkDashboard from './NetworkDashboard'
 import { Panel } from './ui/panel'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { money, percent } from '@/lib/format.mjs'
+import { loadMetaDashboard } from '@/lib/metaAdsViewModel'
+import { resolvePeriod } from '@/lib/period.mjs'
 
 type AgeGenderRow = { age: string; gender: string; spend: number; impressions: number; clicks: number; reach: number; leads: number }
 type GeoRow = { country: string; region: string; spend: number; leads: number; reach: number }
 type PlacementRow = { placement: string; spend: number; leads: number; cpl: number; ctr: number }
 
-const pct = (n: number, d: number) => (d ? `${((n / d) * 100).toFixed(0)}%` : '0%')
-const money2 = (v: number) => `$${Number(v || 0).toFixed(2)}`
 
-export default function AudienceView({ rows, geoRows, placementRows, targetCpl }: { rows: AgeGenderRow[]; geoRows: GeoRow[]; placementRows: PlacementRow[]; targetCpl: number }) {
+function MetaAudience({ rows, geoRows, placementRows, targetCpl }: { rows: AgeGenderRow[]; geoRows: GeoRow[]; placementRows: PlacementRow[]; targetCpl: number }) {
   const byAge = useMemo(() => {
     const map = new Map<string, { age: string; male: number; female: number; spend: number; leads: number }>()
     for (const r of rows) {
@@ -28,7 +30,7 @@ export default function AudienceView({ rows, geoRows, placementRows, targetCpl }
 
   const cplByAge = useMemo(() => {
     const data = byAge.filter((a) => a.leads > 0).map((a) => ({ age: a.age, cpl: Number((a.spend / a.leads).toFixed(2)), target: targetCpl }))
-    return data.length ? buildTargetBarOption([...data].reverse(), 'age', 'cpl', 'target', '', money2) : null
+    return data.length ? buildTargetBarOption([...data].reverse(), 'age', 'cpl', 'target', '', money) : null
   }, [byAge, targetCpl])
 
   const byRegion = useMemo(() => {
@@ -47,7 +49,7 @@ export default function AudienceView({ rows, geoRows, placementRows, targetCpl }
   const placementOption = useMemo(() => {
     const data = [...placementRows].filter((p) => p.leads > 0).sort((a, b) => b.spend - a.spend).slice(0, 10)
       .map((p) => ({ placement: p.placement.replace(' · ', ' / '), cpl: Number(p.cpl.toFixed(2)), target: targetCpl }))
-    return data.length ? buildTargetBarOption(data, 'placement', 'cpl', 'target', '', money2) : null
+    return data.length ? buildTargetBarOption(data, 'placement', 'cpl', 'target', '', money) : null
   }, [placementRows, targetCpl])
 
   const insight = useMemo(() => {
@@ -55,7 +57,7 @@ export default function AudienceView({ rows, geoRows, placementRows, targetCpl }
     const best = [...byAge].filter((a) => a.leads > 0).sort((a, b) => a.spend / a.leads - b.spend / b.leads)[0]
     if (!best || !totalLeads) return null
     const women = byAge.reduce((s, a) => s + a.female, 0)
-    return `El rango ${best.age} convierte más barato (CPL ${money2(best.spend / best.leads)}) y aporta ${pct(best.leads, totalLeads)} de los leads. Las mujeres generan ${pct(women, totalLeads)} de los leads.`
+    return `El rango ${best.age} convierte más barato (CPL ${money(best.spend / best.leads)}) y aporta ${percent(best.leads, totalLeads)} de los leads. Las mujeres generan ${percent(women, totalLeads)} de los leads.`
   }, [byAge])
 
   if (!rows.length) return <p className="text-muted-foreground">No hay datos de audiencia para este filtro.</p>
@@ -78,5 +80,30 @@ export default function AudienceView({ rows, geoRows, placementRows, targetCpl }
         <Panel title="¿Qué ubicaciones conviene excluir?" question="CPL por plataforma y posición (las 10 con más inversión), contra el objetivo." option={placementOption} />
       </div>
     </div>
+  )
+}
+
+function MetaTab({ query }: { query: string }) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadMetaDashboard>> | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const params = Object.fromEntries(new URLSearchParams(query))
+    try {
+      loadMetaDashboard(resolvePeriod(params.periodo, params)).then(setData).catch((e: Error) => setError(e.message))
+    } catch (e) { setError((e as Error).message) }
+  }, [query])
+  if (error) return <p role="alert" className="text-destructive text-sm">No se pudieron cargar los datos: {error}</p>
+  if (!data) return <p className="text-muted-foreground text-sm">Cargando…</p>
+  return <MetaAudience rows={data.audienceBreakdown} geoRows={data.geoBreakdown} placementRows={data.placementBreakdown} targetCpl={data.targetCpl} />
+}
+
+export default function AudienceTab({ query, red }: { query: string; red?: string }) {
+  if (red === 'meta') return <MetaTab query={query} />
+  if (red === 'linkedin') return <NetworkDashboard network="linkedin" tabs={['audiencia']} query={query} />
+  const link = (network: string, text: string) => <a className="underline" href={`#/campanas/audiencia${query}&red=${network}`}>{text}</a>
+  return (
+    <p className="text-muted-foreground text-sm">
+      {red ? 'Esta red no entrega datos de audiencia en la demo.' : 'Cada red describe su audiencia de forma distinta y no se pueden sumar.'} Elige {link('meta', 'Meta Ads')} (edad, género, región y ubicación) o {link('linkedin', 'LinkedIn Ads')} (país y región).
+    </p>
   )
 }

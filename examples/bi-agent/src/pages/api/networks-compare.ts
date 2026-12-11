@@ -1,27 +1,25 @@
-import { allows, currentAccess } from '../../lib/access.mjs'
-import { dashboards } from '../../lib/graph/networkDashboards.mjs'
-import { getInstagramDashboard } from '../../lib/graph/instagramDashboard.mjs'
+// Tendencia diaria de una campaña para el panel lateral de Campañas (pauta y leads del CRM).
+// ponytail: conserva la ruta de la antigua comparativa porque auth.mjs ya la permite a usuarios de solo lectura; renombrar en la ola 2.
 import { openDatabase } from '../../lib/database.mjs'
+import { resolvePeriod } from '../../lib/period.mjs'
 
-// Comparativa: solo métricas que cada API entrega. null = la red no la ofrece (nunca 0).
-// Ads y orgánico van separados (Instagram es orgánico: Instagram Graph API).
-export async function GET() {
-  const db = openDatabase()
+export async function GET({ url }: { url: URL }) {
+  const [campaign, periodo, since, until] = ['campaign', 'periodo', 'since', 'until'].map((k) => url.searchParams.get(k) ?? undefined)
+  let period
   try {
-    const m = db.prepare('SELECT SUM(spend) AS spend, SUM(impressions) AS impressions, SUM(clicks) AS clicks, SUM(reach) AS reach FROM meta_ad_insights').get() as Record<string, number>
-    const access = currentAccess()
-    const ig = allows(access, 'instagram') ? getInstagramDashboard(db) : null
-    const all = [
-      { network: 'meta', name: 'Meta Ads', currency: 'USD', period: 'demo completo', totals: { spend: m.spend, impressions: m.impressions, clicks: m.clicks, reach: m.reach, engagements: null } },
-      ...Object.entries(dashboards).map(([network, build]) => {
-        const d = (build as () => any)()
-        if (!allows(access, network, d.account)) return null
-        return { network, name: d.account, currency: d.currency, period: `${d.period.from} a ${d.period.to}`, totals: d.totals }
-      }),
-    ]
-    // Meta se suma desde meta_ad_insights (ya recortada); sin ninguna fila permitida, no se muestra.
-    const ads = all.filter((a) => a && a.totals.spend !== null)
-    return Response.json({ ads, organic: !ig ? [] : [{ network: 'instagram', name: 'Instagram (orgánico)', totals: { reach: ig.kpis.totalReach, views: ig.kpis.totalViews, interactions: ig.interactions.reduce((s: number, i: any) => s + i.value, 0), followers: ig.kpis.followerCount } }] })
+    if (!campaign) throw new Error('Falta la campaña.')
+    period = resolvePeriod(periodo, { since, until })
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 400 })
+  }
+  const db = openDatabase() // recorta según los permisos de la petición
+  try {
+    return Response.json(db.prepare(`
+      SELECT date, SUM(spend) AS spend, SUM(crmLeads) AS crmLeads FROM (
+        SELECT date, spend, 0 AS crmLeads FROM pauta_diaria WHERE campaign_name = :campaign
+        UNION ALL SELECT date, 0, 1 FROM crm_leads WHERE campaign_name = :campaign
+      ) WHERE date BETWEEN :since AND :until GROUP BY date ORDER BY date
+    `).all({ campaign: campaign!, since: period.since, until: period.until }))
   } finally {
     db.close()
   }
