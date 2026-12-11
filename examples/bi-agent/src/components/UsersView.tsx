@@ -5,12 +5,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { NETWORK_NAMES } from '@/lib/model.mjs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 type Account = { network: string; account: string }
-const NETWORKS: Record<string, string> = { meta: 'Meta Ads', instagram: 'Instagram', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
+const NETWORKS: Record<string, string> = NETWORK_NAMES
 const key = (a: Account) => `${a.network}|${a.account}`
-const scopeLabel = (s: Account) => (s.account === '*' ? NETWORKS[s.network] : `${NETWORKS[s.network]}: ${s.account}`)
+export const scopeLabel = (s: Account) => (s.account === '*' ? NETWORKS[s.network] : `${NETWORKS[s.network]}: ${s.account}`)
 
 function UserForm({ user, accounts, onSaved }: { user: User | null; accounts: Account[]; onSaved: () => void }) {
   const [role, setRole] = useState(user?.role ?? 'viewer')

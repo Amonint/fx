@@ -1,15 +1,18 @@
 import { useState } from 'react'
-import { stepLabel } from '../lib/agentStream.mjs'
+import { analysisLabel, stepLabel } from '../lib/agentStream.mjs'
+import type { initialAgentState } from '../lib/agentStream.mjs'
 
 export type Step = { id: string; name: string; status: 'running' | 'done' | 'error' }
 
 const fallbackSteps: Step[] = [{ id: 'interpret', name: 'Interpretando pregunta', status: 'running' }]
 
-export default function ThinkingState({ steps, working = true }: { steps: Step[]; working?: boolean }) {
+export default function ThinkingState({ state }: { state: ReturnType<typeof initialAgentState> }) {
+  const steps = state.steps as Step[]
+  const label = analysisLabel(state)
+  const working = label === 'Analizando'
   const [manual, setManual] = useState<boolean | null>(null)
   const expanded = manual ?? working
   const rows = steps.length ? steps : working ? fallbackSteps : []
-  const failed = rows.length > 0 && rows[rows.length - 1].status === 'error' // un error ya recuperado no marca el análisis
 
   return (
     <div className="flex w-full max-w-sm flex-col">
@@ -23,7 +26,7 @@ export default function ThinkingState({ steps, working = true }: { steps: Step[]
           <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" />
         </svg>
         <span role="status" className={working ? 'agent-shimmer text-[13px] font-medium whitespace-nowrap' : 'text-[13px] font-medium whitespace-nowrap text-muted-foreground'}>
-          {working ? 'Analizando' : failed ? 'Análisis con errores' : 'Análisis completado'}
+          {label}
         </span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`text-muted-foreground transition-transform duration-300 ${expanded ? 'rotate-180' : ''}`}>
           <path d="M6 9l6 6 6-6" />

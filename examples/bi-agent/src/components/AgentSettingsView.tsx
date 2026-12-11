@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { navigate } from '@/lib/useHashRoute'
+import { SectionNav } from './ui/panel'
+import { count } from '@/lib/format.mjs'
 import { cn } from '@/lib/utils'
 
 type Doc = { id: string; name: string; size: number }
@@ -77,9 +78,7 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
         <h1 className="text-foreground text-2xl font-semibold tracking-tight">Configurar agente</h1>
         <p className="text-muted-foreground mt-1 text-sm">Adapta el agente a tu negocio: qué modelo usa, qué debe saber y qué datos puede consultar.</p>
       </div>
-      <div className="border-border flex gap-1 border-b text-sm">
-        {tabs.map(([k, l]) => <button key={k} onClick={() => navigate(`/agente-config/${k}`)} className={cn('border-b-2 px-3 py-2', current === k ? 'border-primary text-foreground font-medium' : 'text-muted-foreground border-transparent')}>{l}</button>)}
-      </div>
+      <SectionNav label="Secciones del agente" items={tabs.map(([k, label]) => ({ href: `#/ajustes/agente/${k}`, label, active: current === k }))} />
 
       <Card><CardContent className="max-w-2xl space-y-4">
         {current === 'modelo' && (<>
@@ -97,7 +96,7 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
         </>)}
 
         {current === 'contexto' && (<>
-          <Field label="Contexto del negocio" hint={`${v.context.length.toLocaleString('es-EC')} / 8.000 caracteres. El agente lo lee en cada pregunta: negocio, glosario de KPIs, metas, tono e idioma.`}>
+          <Field label="Contexto del negocio" hint={`${count(v.context.length)} / 8.000 caracteres. El agente lo lee en cada pregunta: negocio, glosario de KPIs, metas, tono e idioma.`}>
             <textarea className={cn(input, 'min-h-72 font-mono')} value={v.context} onChange={(e) => set({ context: e.target.value })} placeholder={template} />
           </Field>
           {footer(['context'], <><Button variant="ghost" onClick={() => set({ context: template })}>Usar plantilla</Button><Button variant="ghost" onClick={() => set({ context: '' })}>Vaciar</Button></>)}
@@ -111,7 +110,7 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
           </label>
           {msg && <p className={cn('text-sm', msg.error ? 'text-destructive' : 'text-muted-foreground')}>{msg.text}</p>}
           <ul className="divide-border divide-y">
-            {cfg.knowledge.map((d) => <li key={d.id} className="flex items-center gap-3 py-2 text-sm"><span className="flex-1 truncate font-medium">{d.name}</span><span className="text-muted-foreground text-xs">{d.size.toLocaleString('es-EC')} caracteres</span><button aria-label={`Borrar ${d.name}`} onClick={() => removeDoc(d.id)}><Trash2 className="text-muted-foreground size-4" /></button></li>)}
+            {cfg.knowledge.map((d) => <li key={d.id} className="flex items-center gap-3 py-2 text-sm"><span className="flex-1 truncate font-medium">{d.name}</span><span className="text-muted-foreground text-xs">{count(d.size)} caracteres</span><button aria-label={`Borrar ${d.name}`} onClick={() => removeDoc(d.id)}><Trash2 className="text-muted-foreground size-4" /></button></li>)}
             {!cfg.knowledge.length && <li className="text-muted-foreground py-2 text-sm">Aún no hay documentos.</li>}
           </ul>
         </>)}

@@ -3,6 +3,7 @@ import { Link2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { when } from '@/lib/format.mjs'
 import { useStored } from '@/lib/useStored'
 import { cn } from '@/lib/utils'
 
@@ -39,8 +40,8 @@ export default function ShareDialog({ label }: { label: string }) {
       <DialogTrigger asChild><Button variant="outline"><Share2 className="size-4" />Compartir</Button></DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Compartir reporte</DialogTitle>
-          <DialogDescription>Cualquier persona con el enlace verá esta vista en solo lectura.</DialogDescription>
+          <DialogTitle>Compartir reporte (simulado)</DialogTitle>
+          <DialogDescription>Simulado: la demo no publica enlaces ni envía correos. Nadie puede abrirlos.</DialogDescription>
         </DialogHeader>
         <div className="border-border flex gap-4 border-b text-sm">
           {([['link', 'Enlace'], ['mail', 'Enviar por correo']] as const).map(([k, l]) => <button key={k} onClick={() => { setTab(k); setNote(null) }} className={cn('-mb-px border-b-2 pb-2 font-medium', tab === k ? 'border-primary text-primary' : 'text-muted-foreground border-transparent')}>{l}</button>)}
@@ -56,7 +57,7 @@ export default function ShareDialog({ label }: { label: string }) {
             <Button onClick={create}><Link2 className="size-4" />Crear enlace</Button>
             {current && <div className="space-y-1"><p className="text-muted-foreground text-xs">Enlace de solo lectura</p><div className="flex items-center gap-2"><code className="bg-subtle flex-1 truncate rounded-lg px-3 py-2 text-xs">{url(current)}</code><Button variant="outline" size="sm" onClick={copy}>Copiar enlace</Button></div></div>}
             <div className="space-y-2"><p className="flex items-center justify-between font-medium">Enlaces activos<span className="bg-brand-soft text-primary rounded-full px-2 text-xs">{links.length} activos</span></p>
-              {links.map((l) => <div key={l.id} className="border-border flex items-center justify-between rounded-lg border px-3 py-2"><span><span className="font-medium">Creado {new Date(l.createdAt).toLocaleString()}</span><span className="text-muted-foreground block text-xs">{l.days === '0' ? 'No caduca' : `Caduca en ${l.days} días`} · {l.download ? 'Con descarga' : 'Solo lectura'}</span></span><button className="text-destructive text-xs" onClick={() => setLinks((x) => x.filter((y) => y.id !== l.id))}>Revocar</button></div>)}
+              {links.map((l) => <div key={l.id} className="border-border flex items-center justify-between rounded-lg border px-3 py-2"><span><span className="font-medium">Creado {when(l.createdAt)}</span><span className="text-muted-foreground block text-xs">{l.days === '0' ? 'No caduca' : `Caduca en ${l.days} días`} · {l.download ? 'Con descarga' : 'Solo lectura'}</span></span><button className="text-destructive text-xs" onClick={() => setLinks((x) => x.filter((y) => y.id !== l.id))}>Revocar</button></div>)}
               {!links.length && <p className="text-muted-foreground text-xs">Todavía no hay enlaces.</p>}</div>
           </div>
         ) : (
@@ -66,7 +67,7 @@ export default function ShareDialog({ label }: { label: string }) {
           </div>
         )}
         {note && <p role="status" className="text-muted-foreground text-xs">{note}</p>}
-        <DialogFooter><p className="text-muted-foreground mr-auto self-center text-xs">El enlace respeta filtros, período y pestaña.</p><Button onClick={() => setOpen(false)}>Listo</Button></DialogFooter>
+        <DialogFooter><Button onClick={() => setOpen(false)}>Listo</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
