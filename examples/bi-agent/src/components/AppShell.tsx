@@ -1,74 +1,45 @@
-import { useUser } from './session'
-import AccountDashboardView from './AccountDashboardView'
-import { accounts } from './AccountsView'
-import AgentView from './AgentView'
-import AlertsView from './AlertsView'
-import CrmView from './CrmView'
-import MemoryView from './MemoryView'
-import SyncView from './SyncView'
-import UsersView from './UsersView'
-import ComingSoon from './ComingSoon'
-import ConnectionDetailView from './ConnectionDetailView'
-import ConnectionsView from './ConnectionsView'
-import DailyReportView from './DailyReportView'
-import AgentSettingsView from './AgentSettingsView'
-import HomeView from './HomeView'
-import IntegrationsView from './IntegrationsView'
-import ExportView from './ExportView'
-import NetworksCompareView from './NetworksCompareView'
-import SchedulesView from './SchedulesView'
+import AdmissionsView from './AdmissionsView'
+import AssistantView from './AssistantView'
+import CampaignsView from './CampaignsView'
+import DataView from './DataView'
+import MobileNav from './MobileNav'
+import PanelView from './PanelView'
 import SettingsView from './SettingsView'
 import Sidebar from './Sidebar'
+import SourceBanner from './SourceBanner'
 import Topbar from './Topbar'
-import { navigate, networkNames, useHashRoute } from '@/lib/useHashRoute'
+import { useUser } from './session'
+import { blockedReason } from '@/lib/model.mjs'
+import { hasProblem, useSources } from '@/lib/status'
+import { useHashRoute } from '@/lib/useHashRoute'
 
 export default function AppShell() {
   const hashRoute = useHashRoute()
   const user = useUser()
-  // Con el login apagado no hay usuarios: su ruta lleva a Inicio.
-  const route = !user && hashRoute.name === 'usuarios' ? { name: 'inicio' as const } : hashRoute
-  // El servidor es quien niega los datos; esto solo evita mostrar pantallas que no cargarían.
-  const blocked = user?.role === 'viewer' && (['conexiones', 'integraciones', 'agente-config', 'envios', 'usuarios', 'sincronizacion'].includes(route.name)
-    ? 'Esta sección es solo para administradores.'
-    : route.name === 'reportes' && accounts.some((a) => a.network === route.network) && !user.scopes.some((s) => s.network === route.network) && 'No tienes permiso para ver esta red.')
+  const sources = useSources()
+  // Con el login apagado no hay usuarios que administrar.
+  const route = !user && hashRoute.section === 'usuarios' ? { ...hashRoute, area: 'panel' as const, section: undefined } : hashRoute
+  const blocked = blockedReason(user, route)
+  const problems = sources.filter(hasProblem).length
 
   return (
     <div className="bg-app-bg flex min-h-screen">
-      <Sidebar route={route} />
+      <Sidebar area={route.area} problems={problems} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar route={route} />
-        <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-6">
+        <Topbar route={route} sources={sources} />
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-20 md:px-6 md:pb-6">
           {blocked ? <p role="alert" className="border-border bg-surface text-muted-foreground rounded-xl border p-8 text-center text-sm">{blocked}</p> : <>
-          {route.name === 'inicio' && <HomeView />}
-          {route.name === 'informe' && <DailyReportView />}
-          {route.name === 'conexiones' && (route.id ? <ConnectionDetailView id={route.id} /> : <ConnectionsView />)}
-          {route.name === 'reportes' && (accounts.some((a) => a.network === route.network)
-            ? <AccountDashboardView key={route.network} account={accounts.find((a) => a.network === route.network)!} />
-            : <ComingSoon label={`Reporte de ${networkNames[route.network]}`} brand="whatsapp" />)}
-          {route.name === 'comparativa' && <NetworksCompareView />}
-          {route.name === 'agente' && (
-            <section className="flex min-h-[calc(100vh-8.5rem)] w-full flex-col gap-6">
-              <div>
-                <h1 className="text-foreground text-2xl font-semibold tracking-tight">Agente IA</h1>
-                <p className="text-muted-foreground mt-1 text-sm">Pregunta en lenguaje natural sobre tus cuentas conectadas.</p>
-              </div>
-              <AgentView />
-            </section>
-          )}
-          {route.name === 'exportar' && <ExportView />}
-          {route.name === 'integraciones' && <IntegrationsView />}
-          {route.name === 'agente-config' && <AgentSettingsView tab={route.tab} />}
-          {route.name === 'envios' && <SchedulesView key={route.id ?? 'list'} isNew={route.id === 'nuevo'} />}
-          {route.name === 'configuracion' && <SettingsView tab={route.tab} />}
-          {route.name === 'sincronizacion' && <SyncView />}
-          {route.name === 'alertas' && <AlertsView />}
-          {route.name === 'crm' && <CrmView />}
-          {route.name === 'usuarios' && <UsersView />}
-          {route.name === 'memorias' && <MemoryView />}
-          {route.name === 'proximamente' && <ComingSoon label={route.label} />}
+            <SourceBanner sources={sources} area={route.area} canOpen={user?.role !== 'viewer'} />
+            {route.area === 'panel' && <PanelView route={route} />}
+            {route.area === 'campanas' && <CampaignsView route={route} />}
+            {route.area === 'admisiones' && <AdmissionsView />}
+            {route.area === 'asistente' && <AssistantView />}
+            {route.area === 'datos' && <DataView route={route} />}
+            {route.area === 'ajustes' && <SettingsView tab={route.section} sub={route.sub} />}
           </>}
         </main>
       </div>
+      <MobileNav area={route.area} problems={problems} />
     </div>
   )
 }

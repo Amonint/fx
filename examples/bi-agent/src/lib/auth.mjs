@@ -174,9 +174,9 @@ const PUBLIC = /^\/api\/auth\/(status|login|logout|setup)$/
 const TOKEN_FEED = /^\/api\/feeds\/[^/]+$/ // la ruta exige su propio token
 const VIEWER = [
   ['GET', /^\/api\/sync\/status$/],
-  ['GET', /^\/api\/(alerts|daily-report)$/],
-  ['GET', /^\/api\/crm$/],
   ['GET', /^\/api\/(alerts|daily-report)$/], // filtran por el recorte de la petición
+  ['GET', /^\/api\/crm$/],
+  ['GET', /^\/api\/(overview|sources)$/], // recortan por el acceso de la petición
   ['GET', /^\/api\/networks-compare$/],
   ['GET', /^\/api\/network-dashboard$/],
   ['GET', /^\/api\/instagram-dashboard$/],

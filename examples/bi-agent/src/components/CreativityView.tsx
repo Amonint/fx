@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { buildDualAxisLineOption, buildQuadrantScatterOption, buildRankingHeatmapOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
-import { Panel } from './DashboardView'
+import { Panel } from './ui/panel'
 import RecordsTable from './RecordsTable'
 import { Button } from '@/components/ui/button'
 

@@ -2,9 +2,10 @@ import { useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { pickDashboardColor, contrastingForeground } from '@/lib/dashboardColors'
+import { number } from '@/lib/format.mjs'
 
 function formatValue(value: unknown) {
-  return typeof value === 'number' ? value.toLocaleString() : String(value ?? '')
+  return typeof value === 'number' ? number(value, Number.isInteger(value) ? 0 : 2) : String(value ?? '')
 }
 
 function isCategory(value: unknown): boolean {

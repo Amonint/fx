@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { buildFunnelRateOption, buildPacingOption, buildSpendCplOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
-import EChartFrame from './charts/EChartFrame'
+import { Panel } from './ui/panel'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 const money = (v: number) => `$${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
@@ -20,18 +20,6 @@ function Delta({ cur, prev, invert = false }: { cur: number; prev?: number; inve
   const pct = ((cur - prev) / prev) * 100
   const good = invert ? pct <= 0 : pct >= 0
   return <span className={`ml-2 text-xs font-medium ${good ? 'text-emerald-600' : 'text-red-600'}`}>{pct >= 0 ? '▲' : '▼'} {Math.abs(pct).toFixed(1)}% vs. 30 días previos</span>
-}
-
-export function Panel({ title, question, option, height = 320 }: { title: string; question: string; option: object | null; height?: number }) {
-  return (
-    <Card>
-      <CardHeader className="pb-0">
-        <CardTitle className="text-base">{title}</CardTitle>
-        <CardDescription>{question}</CardDescription>
-      </CardHeader>
-      <CardContent>{option ? <EChartFrame option={option as never} height={height} /> : <p className="text-muted-foreground text-sm">Sin datos para estos filtros.</p>}</CardContent>
-    </Card>
-  )
 }
 
 export default function DashboardView({ data }: { data: Data }) {
