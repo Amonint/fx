@@ -112,14 +112,16 @@ function InstagramTab({ query }: { query: string }) {
   )
 }
 
-export default function AudienceTab({ query, red, instagram }: { query: string; red?: string; instagram: boolean }) {
+export default function AudienceTab({ query, red, can }: { query: string; red?: string; can: (network: string) => boolean }) {
   if (red === 'instagram') return <InstagramTab query={query} />
   if (red === 'meta') return <MetaTab query={query} />
   if (red === 'linkedin') return <NetworkDashboard network="linkedin" tabs={['audiencia']} query={query} />
-  const link = (network: string, text: string) => <a className="underline" href={`#/campanas/audiencia${query}&red=${network}`}>{text}</a>
+  // Solo se ofrecen las redes con audiencia que el usuario puede ver.
+  const options = [['meta', 'Meta Ads (edad, género, región y ubicación)'], ['linkedin', 'LinkedIn Ads (país y región)'], ['instagram', 'Seguidores de Instagram']].filter(([n]) => can(n))
   return (
-    <p className="text-muted-foreground text-sm">
-      {red ? 'Esta red no entrega datos de audiencia en la demo.' : 'Cada red describe su audiencia de forma distinta y no se pueden sumar.'} Elige {link('meta', 'Meta Ads')} (edad, género, región y ubicación) o {link('linkedin', 'LinkedIn Ads')} (país y región){instagram && <> o {link('instagram', 'seguidores de Instagram')}</>}.
-    </p>
+    <div className="text-muted-foreground space-y-2 text-sm">
+      <p>{red ? 'Esta red no entrega datos de audiencia en la demo.' : 'Cada red describe su audiencia de forma distinta y no se pueden sumar.'}{options.length ? ' Elige:' : ' Tus redes no entregan audiencia.'}</p>
+      <ul className="list-disc pl-5">{options.map(([network, text]) => <li key={network}><a className="underline" href={`#/campanas/audiencia${query}&red=${network}`}>{text}</a></li>)}</ul>
+    </div>
   )
 }

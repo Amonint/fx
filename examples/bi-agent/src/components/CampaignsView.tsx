@@ -55,7 +55,7 @@ export default function CampaignsView({ route }: { route: Route }) {
       <SectionNav label="Vistas de Campañas" items={TABS.filter(([tab]) => tab !== 'organico' || can('instagram')).map(([tab, text]) => ({ href: href(tab), label: text, active: section === tab }))} />
       {section === 'organico' ? <InstagramOverviewView key={query} query={query} />
         : section === 'creatividades' ? <CreativityTab key={key} query={query} red={red} />
-        : section === 'audiencia' ? <AudienceTab key={`${key}|${instagram}`} query={query} red={instagram ? 'instagram' : red} instagram={can('instagram')} />
+        : section === 'audiencia' ? <AudienceTab key={`${key}|${instagram}`} query={query} red={instagram ? 'instagram' : red} can={can} />
         : <DashboardView key={key} query={query} red={red} match={route.query.cruce} />}
     </div>
   )
