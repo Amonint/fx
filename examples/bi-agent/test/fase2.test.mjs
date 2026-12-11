@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 const dir = mkdtempSync(join(tmpdir(), 'bi-fase2-'))
 process.env.BI_APP_DB = ':memory:'
 process.env.BI_SQLITE_PATH = join(dir, 'bi.sqlite')
-const { seedDatabase, openDatabase, searchBiCatalog } = await import('../src/lib/database.mjs')
+const { seedDatabase, openDatabase, searchBiCatalog, matchVerifiedQuery } = await import('../src/lib/database.mjs')
 const { assertContract, mockConnectors } = await import('../src/lib/connectors.mjs')
 const { dedupePeople, loadModel, normalizeName, normalizePhone, UNATTRIBUTED } = await import('../src/lib/ingest.mjs')
 const { COSTS, costSql, RATES } = await import('../src/lib/metrics.mjs')
@@ -167,6 +167,19 @@ test('las consultas verificadas del modelo devuelven filas', () => {
   }
   assert.equal(VIEWS.length, 2)
   assert.ok(periodFor(until))
+})
+
+test('cada pregunta de la demo recibe su consulta verificada', () => {
+  const expected = [
+    ['¿Cuánto cuesta una matrícula por red y programa en la cohorte actual?', 'cuanto cuesta una matricula'],
+    ['¿Por qué subió el CPL esta semana?', 'por que subio el cpl'],
+    ['¿Qué campaña da leads baratos que no se matriculan?', 'que campaña da leads baratos'],
+    ['¿Dónde pongo los próximos 1000 dólares?', 'donde pongo'],
+    ['¿Vamos a ritmo para el cierre?', 'vamos a ritmo'],
+    ['¿Qué centros no están contactando a sus leads?', 'que centros no estan contactando'],
+    ['¿Cuánto del gasto no puedo rastrear?', 'cuanto del gasto no puedo rastrear'],
+  ]
+  for (const [question, start] of expected) assert.ok(matchVerifiedQuery(question)?.question.startsWith(start), `${question} -> ${matchVerifiedQuery(question)?.question}`)
 })
 
 test('pedir datos personales se niega; preguntar cifras no', () => {

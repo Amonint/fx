@@ -2,6 +2,8 @@ import { createFxEngine } from 'libfx'
 import { engineOptions, getAgentConfig, withBusinessContext } from '../../lib/agentConfig.mjs'
 import { currentAccess } from '../../lib/access.mjs'
 import { createBiTools } from '../../lib/tools.mjs'
+import { matchVerifiedQuery } from '../../lib/database.mjs'
+import { CPL_WHY_TITLE } from '../../lib/semantic.mjs'
 import { resolvePeriod } from '../../lib/period.mjs'
 import { PERSONAL_REFUSAL, asksForPersonalData, logicalToolName, splitPlanAndConclusion } from '../../lib/report.mjs'
 import { proposePlan, takePlan } from '../../lib/plans.mjs'
@@ -26,12 +28,15 @@ const scopeNote = (access) => (access ? `\nThis user only has access to: ${acces
 // El periodo de la barra llega aparte de la pregunta; las fechas las calcula el servidor.
 const periodNote = ({ since, until }) => `\nThe user's selected period is ${since} to ${until}. Unless the question states another one, pass period {"preset":"custom","since":"${since}","until":"${until}"} and mention those dates.`
 
+// La consulta verificada que corresponde a la pregunta se entrega desde el plan: sin ella el modelo elige a ciegas.
+const verifiedNote = (q) => (q ? `\nA verified query matches this question; you do not know any figure until run_bi_query returns it ("${q.title}", chart ${q.chart}). Plan and run exactly this SQL, unless the user asked for something it does not answer; if it filters with :since and :until over a weekly change, use period preset "last_7d":\n${q.sql}` : '')
+
 const redNote = (red) => (red ? `\nThe user is filtering by the ad network "${red}". Unless the question asks for other networks, restrict spend queries to it (pauta_diaria: network = '${red}'; pauta_crm: networks LIKE '%${red}%') and say so.` : '')
 
 function buildAgent(instructions, onReport, extraTools, limits) {
   return createFxEngine({
     ...engineOptions(),
-    instructions: withBusinessContext(instructions + periodNote(limits.period) + redNote(limits.red) + scopeNote(limits.access)),
+    instructions: withBusinessContext(instructions + periodNote(limits.period) + redNote(limits.red) + verifiedNote(limits.verified) + scopeNote(limits.access)),
     tools: [...createBiTools(onReport, limits), ...extraTools],
   })
 }
@@ -70,7 +75,7 @@ export async function POST({ request, locals }) {
   const plan = decision ? takePlan(planId, { userId, prompt }) : ''
   if (decision && plan === null) return Response.json({ error: 'Ese plan ya no está disponible. Vuelve a hacer la pregunta.' }, { status: 409 })
   // Límites de ESTA petición; el acceso se captura aquí porque las herramientas pueden correr fuera de su contexto.
-  const limits = { domains: config.domains, rows: config.previewRows, access: currentAccess(), period, red }
+  const limits = { domains: config.domains, rows: config.previewRows, access: currentAccess(), period, red, verified: matchVerifiedQuery(prompt) }
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -83,11 +88,21 @@ export async function POST({ request, locals }) {
       let agent
       try {
         const instructions = decision === 'approve' ? executeInstructions : planInstructions
-        agent = await buildAgent(instructions, (report) => {
+        const onReport = (report) => {
+          // El texto retenido solo se entrega cuando ya hay una consulta que lo respalde.
+          if (!reported && text) write({ type: 'text_delta', delta: text })
           reported = true
           queries.push({ title: report.title, sql: report.sql, period: report.period })
           write({ type: 'report', report })
-        }, [memoryTool(userId, (memory) => { remembered = true; write({ type: 'memory', content: memory.content }) })], limits)
+        }
+        agent = await buildAgent(instructions, onReport, [memoryTool(userId, (memory) => { remembered = true; write({ type: 'memory', content: memory.content }) })], limits)
+
+        let computed = ''
+        if (decision === 'approve' && limits.verified?.title === CPL_WHY_TITLE) {
+          const { sql, title, chart } = limits.verified
+          const query = createBiTools(onReport, limits).find((tool) => tool.name === 'run_bi_query')
+          computed = `\nLa consulta verificada ya se ejecutó (últimos 7 días contra los 7 anteriores; "cambio" y "efecto_*" son puntos logarítmicos, aprox. %). La fila TOTAL es el global y las demás son campañas. Explica solo con estas cifras y señala la campaña principal; no vuelvas a consultar:\n${await query.execute({ sql, title, chart, period: { preset: 'last_7d' } })}`
+        }
 
         const userMessage = !decision
           ? prompt
@@ -95,17 +110,35 @@ export async function POST({ request, locals }) {
             ? `Pregunta original: "${prompt}"\nPlan aprobado:\n${plan}\n\nEjecuta el plan ahora.`
             : `Pregunta original: "${prompt}"\nPlan rechazado:\n${plan}\nComentario del usuario${feedback ? `: "${feedback}"` : ' (sin comentarios)'}.\n\nPropón un nuevo ---PLAN--- que atienda el comentario.`
 
-        const turn = agent.prompt(contextBlock(userId, conversationId) + userMessage, { signal: request.signal })
-        try {
-          for await (const event of turn) {
-            if (event.type === 'text_delta') { text += event.delta; write({ type: 'text_delta', delta: event.delta }) }
-            else if (event.type === 'tool_start') write({ type: 'step_start', id: event.id, name: logicalToolName(event.name) })
-            else if (event.type === 'tool_end') write({ type: 'step_end', id: event.id, name: logicalToolName(event.name), isError: Boolean(event.isError) })
+        const runTurn = async (message) => {
+          const turn = agent.prompt(message, { signal: request.signal })
+          try {
+            for await (const event of turn) {
+              if (event.type === 'text_delta') { text += event.delta; if (reported) write({ type: 'text_delta', delta: event.delta }) }
+              else if (event.type === 'tool_start') write({ type: 'step_start', id: event.id, name: logicalToolName(event.name) })
+              else if (event.type === 'tool_end') write({ type: 'step_end', id: event.id, name: logicalToolName(event.name), isError: Boolean(event.isError) })
+            }
+            await turn.result
+          } catch (error) {
+            if (!reported) throw error
+            console.warn('[bi-agent] turn ended after report:', error?.message || error)
           }
-          await turn.result
-        } catch (error) {
-          if (!reported) throw error
-          console.warn('[bi-agent] turn ended after report:', error?.message || error)
+        }
+        await runTurn(contextBlock(userId, conversationId) + userMessage + computed)
+        // El modelo a veces contesta cifras sin consultar nada: se descartan y se le pide una vez más.
+        if (decision === 'approve' && !reported && !remembered) {
+          text = ''
+          await runTurn('No llamaste a run_bi_query, así que tu respuesta se descartó. Llama a run_bi_query ahora y responde solo con lo que devuelva.')
+          if (!reported) {
+            write({ type: 'error', message: 'El modelo respondió sin consultar los datos, así que descarté la respuesta. Intenta de nuevo.' })
+            write({ type: 'done' })
+            return controller.close()
+          }
+        }
+        // Sin consulta no sale nada que parezca un resultado.
+        if (!reported) {
+          text = text.split('---RESULT---')[0]
+          if (text) write({ type: 'text_delta', delta: text })
         }
 
         const answered = reported || (remembered && !text.includes('---PLAN---'))

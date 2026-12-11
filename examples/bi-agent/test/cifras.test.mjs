@@ -8,7 +8,7 @@ import { join } from 'node:path'
 const dir = mkdtempSync(join(tmpdir(), 'bi-cifras-'))
 process.env.BI_APP_DB = ':memory:'
 process.env.BI_SQLITE_PATH = join(dir, 'bi.sqlite')
-const { seedDatabase, queryDatabase, searchBiCatalog } = await import('../src/lib/database.mjs')
+const { seedDatabase, queryDatabase, searchBiCatalog, openDatabase } = await import('../src/lib/database.mjs')
 const { createBiTools } = await import('../src/lib/tools.mjs')
 const { crossPautaCrm } = await import('../src/lib/crm.mjs')
 const { resolvePeriod } = await import('../src/lib/period.mjs')
@@ -50,9 +50,12 @@ test('las consultas legítimas siguen funcionando', async () => {
   await run('SELECT s.optimization_goal, SUM(i.spend) AS spend FROM meta_ad_insights i JOIN meta_adsets s ON s.adset_id = i.adset_id WHERE i.date BETWEEN :since AND :until GROUP BY 1')
   await run('SELECT c.campaign_name, SUM(g.spend) AS spend FROM meta_geo_breakdown g JOIN (SELECT DISTINCT ad_id, campaign_name FROM meta_ad_insights) c ON c.ad_id = g.ad_id WHERE g.date BETWEEN :since AND :until GROUP BY 1')
   assert.ok(total > 0)
-  for (const q of searchBiCatalog('a e o', 200).verifiedQueries) {
-    await run(q.sql, /:since|:until/.test(q.sql) ? { period: week } : { period: undefined })
-  }
+  // Todas las consultas verificadas deben pasar por la herramienta, no solo por SQLite.
+  const db = openDatabase()
+  const verified = db.prepare('SELECT sql FROM __bi_verified_queries').all()
+  db.close()
+  assert.ok(verified.length > 15)
+  for (const { sql } of verified) await run(sql, /:since|:until/.test(sql) ? { period: week } : { period: undefined })
 })
 
 test('pauta_crm da las mismas cifras que el cruce por campaña, sin multiplicar', async () => {

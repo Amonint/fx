@@ -132,12 +132,15 @@ SELECT 'TOTAL' AS campaign_name, ROUND((SELECT cpl_previo FROM t),2) AS cpl_prev
 UNION ALL SELECT * FROM (SELECT campaign_name, ROUND(cpl_previo,2), ROUND(cpl_actual,2), ROUND(peso * (efecto_cpm + efecto_ctr + efecto_conversion),1),
   ROUND(peso * efecto_cpm,1), ROUND(peso * efecto_ctr,1), ROUND(peso * efecto_conversion,1), NULL FROM k ORDER BY 4 DESC LIMIT 8)`
 
+// Descomponer el cambio del CPL no es algo que el modelo arme bien: esta la ejecuta el servidor (api/report.ts).
+export const CPL_WHY_TITLE = 'Por qué cambió el CPL frente al periodo anterior'
+
 // [pregunta, sql, título, gráfica]
 export const VERIFIED = [
   ['cuanto cuesta una matricula por red y programa en la cohorte actual (costo por matricula, madurez)',
     `SELECT COALESCE(networks,'sin pauta') AS red, programa, ROUND(SUM(CASE WHEN atribuible THEN spend END),2) AS gasto, SUM(CASE WHEN atribuible THEN enrollments END) AS matriculas, ROUND(${costSql('costo_por_matricula')},2) AS costo_por_matricula, ROUND(SUM(mature_leads)*100.0/NULLIF(SUM(leads_crm),0),0) AS madurez_pct FROM pauta_crm WHERE date <= :until AND periodo = ${currentPeriod} AND atribuible GROUP BY networks, programa ORDER BY gasto DESC`,
     'Costo por matrícula por red y programa (cohorte actual)', 'bar'],
-  ['por que subio el cpl esta semana (cambio del costo por lead: cpm, ctr, conversion y mezcla)', CPL_WHY, 'Por qué cambió el CPL frente al periodo anterior', 'table'],
+  ['por que subio el cpl esta semana (cambio del costo por lead: cpm, ctr, conversion y mezcla)', CPL_WHY, CPL_WHY_TITLE, 'table'],
   ['que campaña da leads baratos que no se matriculan (cpl frente a costo por lead calificado)',
     `SELECT campaign_name, ROUND(SUM(spend)/NULLIF(SUM(platform_leads),0),2) AS cpl, ROUND(${costSql('costo_por_calificado')},2) AS costo_por_calificado, SUM(qualified) AS calificados, SUM(enrollments) AS matriculas, ROUND(${RATES.conversion_lead_matricula}*100,2) AS lead_a_matricula_pct FROM pauta_crm WHERE date <= :until AND atribuible GROUP BY campaign_name ORDER BY lead_a_matricula_pct, cpl`,
     'CPL frente a costo por calificado', 'table'],

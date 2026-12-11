@@ -48,6 +48,11 @@ Todos están en `src/lib/universidad.mjs`.
 
 Lead barato que no matricula (display de sorteo de becas); CPL que sube por caída de CTR en la campaña de pregrado; corte de seguimiento en la búsqueda de Maestría en Educación; el Centro Guayaquil casi no contacta.
 
+## El asistente y sus cifras
+
+- Cada pregunta de la demo recibe la consulta verificada que le corresponde (`matchVerifiedQuery`); la de «por qué cambió el CPL» la ejecuta el servidor, porque el modelo no armaba bien la descomposición.
+- Si el modelo responde sin haber ejecutado ninguna consulta, su respuesta se descarta y se le pide una vez más. Esto no comprueba que cada número del texto salga de las filas: la tabla del reporte es la fuente.
+
 ## Límites
 
 - No hay `dim_fecha`: las fechas se calculan con SQL y `period.mjs`.

@@ -541,6 +541,29 @@ function likeTerms(query) {
   return String(query || '').toLowerCase().split(/\s+/).map((term) => term.replace(/[^a-z0-9_áéíóúñ-]/gi, '')).filter(Boolean)
 }
 
+// Las preguntas verificadas se escriben sin tildes; se ordenan por cuántas palabras con contenido comparten.
+const STOPWORDS = new Set(['que', 'los', 'las', 'del', 'por', 'una', 'con', 'son', 'sus', 'esta', 'este', 'the', 'and'])
+const plain = (term) => term.normalize('NFD').replace(/\p{M}/gu, '')
+function rankVerified(db, terms, limit) {
+  const words = [...new Set(terms.map(plain))].filter((word) => word.length > 2 && !STOPWORDS.has(word))
+  if (!words.length) return []
+  const score = words.map(() => '(lower(question) LIKE ?)').join(' + ')
+  return db.prepare(`SELECT question, sql, title, chart FROM __bi_verified_queries WHERE ${score} > 0 ORDER BY ${score} DESC LIMIT ?`)
+    .all(...words.map((w) => `%${w}%`), ...words.map((w) => `%${w}%`), limit)
+}
+
+// La consulta verificada que mejor responde la pregunta, si comparte al menos dos palabras con ella.
+export function matchVerifiedQuery(question) {
+  const db = openDatabase()
+  try {
+    const [best] = rankVerified(db, likeTerms(question), 1)
+    const shared = best && likeTerms(question).map(plain).filter((w) => w.length > 2 && !STOPWORDS.has(w) && best.question.toLowerCase().includes(w))
+    return shared?.length > 1 ? best : null
+  } finally {
+    db.close()
+  }
+}
+
 export function searchBiCatalog(query, limit = 10, { domains } = {}) {
   const allowedDomains = agentDomains(domains)
   const terms = likeTerms(query)
@@ -556,7 +579,7 @@ export function searchBiCatalog(query, limit = 10, { domains } = {}) {
     const relationships = db.prepare(`SELECT from_table, from_column, to_table, to_column, description FROM __bi_relationships WHERE from_table IN (${placeholders}) OR to_table IN (${placeholders})`).all(...matches, ...matches)
     const metricMatches = terms.map(() => `(lower(name || ' ' || description || ' ' || expression_sql) LIKE ?)`).join(' OR ')
     const metrics = db.prepare(`SELECT name, description, expression_sql, format FROM __bi_metrics WHERE ${metricMatches} LIMIT ?`).all(...terms.map((term) => `%${term}%`), limit)
-    const verifiedQueries = db.prepare(`SELECT question, sql, title, chart FROM __bi_verified_queries WHERE ${terms.map(() => 'lower(question || \' \' || sql) LIKE ?').join(' OR ')} LIMIT ?`).all(...terms.map((term) => `%${term}%`), limit)
+    const verifiedQueries = rankVerified(db, terms, limit)
     return { tables, relationships, metrics, verifiedQueries }
   } finally {
     db.close()
