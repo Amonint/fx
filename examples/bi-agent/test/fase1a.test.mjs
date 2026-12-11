@@ -1,9 +1,10 @@
 // Fase 1a: ninguna pantalla de la demo enseña una conclusión falsa.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 const dir = mkdtempSync(join(tmpdir(), 'bi-1a-'))
 process.env.BI_APP_DB = ':memory:'
@@ -79,4 +80,21 @@ test('Inicio trae Instagram orgánico de ayer: alcance e interacciones, sin CPL'
   const [row] = all('SELECT SUM(reach) AS reach, SUM(total_interactions) AS interactions FROM instagram_account_insights WHERE date = ?', report.date)
   assert.deepEqual({ reach: report.instagram.reach, interactions: report.instagram.interactions }, row)
   assert.ok(!('cpl' in report.instagram))
+})
+
+// Los componentes son TSX y no hay librería para montarlos: se vigila el texto fuente.
+test('la pregunta al agente va tal cual y Ajustes no promete cifrado', () => {
+  const source = (name) => readFileSync(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8')
+  assert.doesNotMatch(source('AppShell') + source('AgentView'), /Cuenta activa|accountChannel/)
+  assert.doesNotMatch(source('SettingsView'), /cifrad/)
+})
+
+// Va al final: añade una campaña a la base.
+test('Inicio no pide revisar el CPL de una campaña que no busca leads', () => {
+  const db = new DatabaseSync(process.env.BI_SQLITE_PATH)
+  db.prepare("INSERT INTO pauta_redes VALUES (?, 'tiktok', 'cuenta', 'SOLO ALCANCE', 'conjunto', 'anuncio', 9000, 100, 1, 1, 'REACH')").run(addDays(ecuadorToday(), -1))
+  db.close()
+  const { campaigns, recommendations } = buildDailyReport()
+  assert.equal(campaigns.at(-1).campaign_name, 'SOLO ALCANCE', 'tiene el CPL más alto')
+  assert.ok(!recommendations.some((r) => r.text.includes('SOLO ALCANCE')))
 })
