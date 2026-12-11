@@ -11,7 +11,7 @@ npm install
 GEMINI_API_KEY=your-key npm run dev
 ```
 
-Open the local URL and ask for a metric, comparison, or trend. Without `BI_SQLITE_PATH`, the app creates an in-memory demo database with `orders` and `customers` tables. Set `BI_SQLITE_PATH=/path/to/data.sqlite` to query an existing SQLite database.
+Open the local URL and ask for a metric, comparison, or trend. Without `BI_SQLITE_PATH`, the app creates an in-memory database with synthetic university ad and admissions data (see `docs/modelo-datos.md`). Set `BI_SQLITE_PATH=/path/to/data.sqlite` to query an existing SQLite database.
 
 The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select another Gemini model. The app uses Gemini's OpenAI-compatible endpoint, so the SQL tools remain managed by the server and the Gemini key is never sent to the browser.
 
@@ -37,7 +37,7 @@ The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select anoth
 | `BI_APP_DB` | App state (feeds, token hash, agent settings, knowledge docs). Defaults to `.data/app.sqlite`. |
 | `TREG_BASE_URL`, `TREG_TOKEN`, `TREG_META_ACT_ID` | Sync Meta Insights vía [Treg](https://treg.to); ver `docs/treg-integration.md`. |
 
-Security and publishing: `docs/seguridad.md`. Product vision and Treg integration: `docs/product-vision.md`, `docs/treg-integration.md`.
+Data model, connector contract and assumptions: `docs/modelo-datos.md`. Security and publishing: `docs/seguridad.md`. Product vision and Treg integration: `docs/product-vision.md`, `docs/treg-integration.md`.
 
 Power BI Service refreshes need a URL it can reach. Without `BI_AUTH=1` the server only answers requests from this machine, except the token-protected feeds, so a tunnel exposes just those. See `docs/seguridad.md` before publishing anything.
 
