@@ -17,12 +17,9 @@ const CAMPAIGNS = [
 // Valores de dimensión y su calidad relativa para acciones de conversión.
 export const AGES = { '18-24': 0.9, '25-34': 1.3, '35-44': 1.0, '45-54': 0.7, '55-64': 0.5, '65+': 0.3 }
 export const GENDERS = { male: 0.95, female: 1.05, unknown: 0.4 }
+// La universidad pauta en Ecuador: las provincias son las de las ciudades del CRM.
 const GEO = {
-  EC: { w: 1.2, regions: ['Pichincha', 'Guayas', 'Azuay'] },
-  CO: { w: 1.0, regions: ['Bogotá D.C.', 'Antioquia'] },
-  PE: { w: 0.9, regions: ['Lima'] },
-  MX: { w: 0.8, regions: ['Ciudad de México', 'Jalisco'] },
-  US: { w: 0.6, regions: ['Florida'] },
+  EC: { w: 1, regions: ['Pichincha', 'Guayas', 'Azuay', 'Loja', 'Manabí', 'El Oro', 'Tungurahua', 'Imbabura'] },
 }
 const POSITIONS = {
   facebook: { w: 1.0, positions: { feed: 1, video_feeds: 0.4, facebook_stories: 0.3, marketplace: 0.15, right_hand_column: 0.1 } },
@@ -101,7 +98,7 @@ export function buildMetaAdsMock({ days = 243, today = new Date(), facts = null 
       const ageMin = [18, 25][Math.floor(objRand() * 2)]
       const ageMax = Math.min(65, ageMin + 10 + Math.floor(objRand() * 20))
       const genders = objRand() < 0.3 ? [1] : objRand() < 0.6 ? [2] : [1, 2]
-      const countries = ['EC', ...(objRand() < 0.4 ? ['CO'] : [])]
+      const countries = ['EC']; objRand() // se conserva la secuencia del generador
       const goal = objRand() < 0.7 ? (inefficient ? 'LINK_CLICKS' : 'LEAD_GENERATION') : ['LEAD_GENERATION', 'CONVERSATIONS', 'OFFSITE_CONVERSIONS', 'LINK_CLICKS'][Math.floor(objRand() * 4)]
       const targeting = {
         age_min: ageMin, age_max: ageMax, genders, geo_locations: { countries },
@@ -217,7 +214,9 @@ export function buildMetaAdsMock({ days = 243, today = new Date(), facts = null 
           // Reparte cada plataforma entre dispositivos para que ambos desgloses sumen lo mismo por plataforma.
           const weights = Object.values(DEVICE_PLATFORMS).map((w) => w * (0.7 + rand() * 0.6))
           for (const [publisher_platform, total] of Object.entries(byPublisher)) {
-            const parts = Object.fromEntries([...ADDITIVE, 'reach'].map((m) => [m, allocate(total[m], weights)]))
+            // Sin impresiones no hay nada más que repartir en ese segmento (si no, la fila se omite y las sumas no cuadran).
+            const shown = allocate(total.impressions, weights)
+            const parts = Object.fromEntries([...ADDITIVE, 'reach'].map((m) => [m, m === 'impressions' ? shown : allocate(total[m], weights.map((w, k) => (shown[k] ? w : 0)))]))
             Object.keys(DEVICE_PLATFORMS).forEach((device_platform, k) => {
               if (!parts.impressions[k]) return
               const row = { ...ctx, breakdown_set: leaf, publisher_platform, device_platform }
@@ -232,7 +231,9 @@ export function buildMetaAdsMock({ days = 243, today = new Date(), facts = null 
         const impW = segs.map((s) => s.w * (0.6 + rand() * 0.8))
         const quality = segs.map((s, k) => impW[k] * s.q)
         const out = {}
-        for (const m of ADDITIVE) out[m] = allocate(base[m], CONVERSION_METRICS.has(m) ? quality : impW)
+        out.impressions = allocate(base.impressions, impW)
+        const shown = (weights) => weights.map((w, k) => (out.impressions[k] ? w : 0))
+        for (const m of ADDITIVE) if (m !== 'impressions') out[m] = allocate(base[m], shown(CONVERSION_METRICS.has(m) ? quality : impW))
         segs.forEach((s, k) => {
           const imp = out.impressions[k]
           if (!imp) return

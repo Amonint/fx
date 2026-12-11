@@ -6,6 +6,7 @@ import { overview } from './crmSummary.mjs'
 import { openDatabase } from './database.mjs'
 import { money, percent } from './format.mjs'
 import { PAUTA_CPL } from './metrics.mjs'
+import { MIN_QUALIFIED } from './universidad.mjs'
 import { listGoalsWithPacing } from './pacing.mjs'
 import { getFreshness } from './syncState.mjs'
 import { addDays, ecuadorToday } from './today.mjs'
@@ -14,25 +15,23 @@ const TOTALS = `SUM(spend) AS spend, SUM(leads) AS leads, ${PAUTA_CPL} AS cpl`
 const change = (current, previous) => (current === null || current === undefined || !previous ? null : (current - previous) / previous)
 const versus = (d) => (d === null ? 'sin día anterior comparable' : `${d >= 0 ? '+' : ''}${percent(d, 1)}`)
 
-// Matrículas mínimas para proponer más presupuesto: con menos, el costo por matrícula es casi azar.
-const MIN_ENROLLED = 5
-
 // Máximo tres acciones. `campaigns` son las de /api/overview: solo se pide presupuesto para las que cruzan con el CRM.
+// Se decide por costo por lead calificado (con muestra mínima): las matrículas de una cohorte reciente aún no llegan.
 export function panelActions({ campaigns = [], alerts = [], goals = [], nonLead = new Set() }) {
   const down = new Set(alerts.filter((a) => a.kind === 'sync').map((a) => a.network))
-  const cost = (c) => c.costPerEnrollment ?? Infinity
+  const cost = (c) => c.costPerQualified ?? Infinity
   const matched = campaigns.filter((c) => c.match === 'ambos' && c.spend > 0).sort((a, b) => cost(a) - cost(b) || a.spend - b.spend)
   // Hacen falta dos para hablar de «la más cara» o «la más barata».
   const worst = matched.length > 1 ? matched.at(-1) : undefined
-  const best = worst && matched.find((c) => c !== worst && c.enrolled >= MIN_ENROLLED && !down.has('crm') && !c.networks.some((n) => down.has(n)))
+  const best = worst && matched.find((c) => c !== worst && c.qualified >= MIN_QUALIFIED && !down.has('crm') && !c.networks.some((n) => down.has(n)))
   const unmatched = campaigns.filter((c) => c.match === 'solo_pauta' && !nonLead.has(c.name)).sort((a, b) => b.spend - a.spend)[0]
   const href = (c) => `#/campanas?red=${c.network === 'varias' ? 'todas' : c.network}`
   const leadless = alerts.filter((a) => a.kind === 'sin_leads').length
   return [
     ...[...down].map((n) => ({ href: '#/datos/fuentes', text: `Revisa la sincronización de ${NETWORK_NAMES[n]} antes de usar sus cifras.` })),
     ...(unmatched ? [{ href: '#/datos/cruce', text: `«${unmatched.name}» gastó ${money(unmatched.spend)} sin leads en el CRM: revisa el cruce antes de invertir más.` }] : []),
-    ...(worst ? [{ href: href(worst), text: worst.costPerEnrollment === null ? `Revisa «${worst.name}»: gastó ${money(worst.spend)} y aún no tiene matrículas.` : `Revisa «${worst.name}»: tiene la matrícula más cara (${money(worst.costPerEnrollment)}).` }] : []),
-    ...(best ? [{ href: href(best), text: `«${best.name}» logra la matrícula más barata (${money(best.costPerEnrollment)}): evalúa darle más presupuesto.` }] : []),
+    ...(worst ? [{ href: href(worst), text: worst.costPerQualified === null ? `Revisa «${worst.name}»: gastó ${money(worst.spend)} y aún no tiene leads calificados.` : `Revisa «${worst.name}»: tiene el lead calificado más caro (${money(worst.costPerQualified)}).` }] : []),
+    ...(best ? [{ href: href(best), text: `«${best.name}» logra el lead calificado más barato (${money(best.costPerQualified)}): evalúa darle más presupuesto.` }] : []),
     ...(leadless ? [{ href: '#/panel/alertas', text: `Hay ${leadless} anuncios con gasto y sin leads en 7 días: revisa la creatividad o páusalos.` }] : []),
     ...goals.filter((g) => g.status === 'atrasado' || g.status === 'excedido').map((g) => ({ href: '#/panel/alertas', text: `La meta de ${g.label} va ${g.status === 'atrasado' ? 'atrasada' : 'por encima del límite'}.` })),
   ].slice(0, 3)
@@ -52,7 +51,7 @@ export function buildDailyReport({ today = ecuadorToday(), access = currentAcces
     dayBefore = total(before, before)
     month = total(monthStart, date)
     // Matrículas por cohorte (fecha del lead), como en Panel, Campañas y Admisiones.
-    enrollments = db.prepare("SELECT COUNT(*) AS n FROM crm_leads WHERE estado = 'matriculado' AND date BETWEEN ? AND ?").get(monthStart, date).n
+    enrollments = db.prepare("SELECT COUNT(*) AS n FROM crm_leads WHERE enrolled = 1 AND date BETWEEN ? AND ?").get(monthStart, date).n
     const organic = { ...db.prepare('SELECT SUM(reach) AS reach, SUM(total_interactions) AS interactions FROM instagram_account_insights WHERE date = ?').get(date) }
     instagram = organic.reach === null ? null : organic
     nonLead = new Set(db.prepare('SELECT DISTINCT campaign_name FROM pauta_diaria WHERE date BETWEEN ? AND ? AND objective IN (SELECT value FROM json_each(?))').all(period.since, period.until, JSON.stringify(NON_LEAD_OBJECTIVES)).map((r) => r.campaign_name))

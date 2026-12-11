@@ -37,7 +37,7 @@ export function createBiTools(onReport, limits = {}) {
     inputSchema: {
       type: 'object',
       properties: {
-        sql: { type: 'string', description: 'One SQLite SELECT or WITH query without a trailing semicolon. Filter dates only with date BETWEEN :since AND :until.' },
+        sql: { type: 'string', description: 'One SQLite SELECT or WITH query without a trailing semicolon. Filter dates only with date BETWEEN :since AND :until (cohort questions may use only date <= :until).' },
         period: {
           type: 'object',
           description: 'Date range of the question. The server computes the dates and binds :since and :until. Use preset "custom" with since/until only for dates the user stated.',

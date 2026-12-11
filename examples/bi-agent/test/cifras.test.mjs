@@ -51,7 +51,7 @@ test('las consultas legítimas siguen funcionando', async () => {
   await run('SELECT c.campaign_name, SUM(g.spend) AS spend FROM meta_geo_breakdown g JOIN (SELECT DISTINCT ad_id, campaign_name FROM meta_ad_insights) c ON c.ad_id = g.ad_id WHERE g.date BETWEEN :since AND :until GROUP BY 1')
   assert.ok(total > 0)
   for (const q of searchBiCatalog('a e o', 200).verifiedQueries) {
-    await run(q.sql, /:since/.test(q.sql) ? { period: week } : { period: undefined })
+    await run(q.sql, /:since|:until/.test(q.sql) ? { period: week } : { period: undefined })
   }
 })
 
@@ -93,8 +93,9 @@ test('inversión, leads, matrículas y costo por matrícula coinciden en todas l
     // Feed de Power BI: cruce y detalle diario
     const feed = runUnified(cleanSpec({ dataset: 'cruce', datePreset: periodo })).rows
     same({ spend: sum(feed, 'spend'), crmLeads: sum(feed, 'crm_leads'), enrolled: sum(feed, 'enrollments') }, 'feed cruce')
-    const matched = feed.filter((r) => r.match === 'ambos')
-    same({ costPerEnrollment: sum(matched, 'spend') / sum(matched, 'enrollments') }, 'feed cruce')
+    const matched = feed.filter((r) => r.atribuible)
+    const per = (key) => (sum(matched, key) ? sum(matched, 'spend') / sum(matched, key) : 0)
+    same({ costPerEnrollment: per('enrollments'), costPerQualified: per('qualified'), costPerApplicant: per('applicants') }, 'feed cruce')
     const daily = runUnified(cleanSpec({ dataset: 'diario', datePreset: periodo, fields: ['network', 'spend', 'crm_leads', 'enrollments'] })).rows
     same({ spend: sum(daily, 'spend'), crmLeads: sum(daily, 'crm_leads'), enrolled: sum(daily, 'enrollments') }, 'feed diario')
 

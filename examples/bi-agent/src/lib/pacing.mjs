@@ -3,7 +3,7 @@ import { appStore, getSetting } from './appStore.mjs'
 import { openDatabase } from './database.mjs'
 import { addDays, daysBetween, ecuadorToday } from './today.mjs'
 
-export const GOAL_NETWORKS = ['meta', 'tiktok', 'linkedin', 'x']
+export const GOAL_NETWORKS = ['meta', 'google', 'tiktok', 'linkedin', 'x']
 export const GOAL_METRICS = ['spend', 'leads', 'cpl']
 const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '') && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && addDays(s, 0) === s
 
