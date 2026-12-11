@@ -38,13 +38,14 @@ function trendOption(trend: Overview['trend']) {
   return { ...option, toolbox: undefined, xAxis: { ...option.xAxis, axisLabel: { hideOverlap: true } } }
 }
 
-function Tile({ label, value, note, className = '' }: { label: string; value: string; note: string; className?: string }) {
+// Cada cifra lleva a su detalle; el periodo y la red viajan solos en el enlace.
+function Tile({ href, label, value, note, className = '' }: { href: string; label: string; value: string; note: string; className?: string }) {
   return (
-    <div className={`border-border bg-surface rounded-xl border p-3 ${className}`}>
+    <a href={href} className={`border-border bg-surface hover:bg-subtle block rounded-xl border p-3 no-underline ${className}`}>
       <p className="text-muted-foreground text-xs">{label}</p>
       <p className="text-foreground text-xl font-semibold tabular-nums">{value}</p>
       <p className="text-muted-foreground text-xs">{note}</p>
-    </div>
+    </a>
   )
 }
 
@@ -113,15 +114,15 @@ export default function PanelView({ route }: { route: Route }) {
 
       {data && <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Tile label="Inversión" value={money(data.totals.spend)} note={change(data.totals.spend, data.previousTotals.spend)} />
-          <Tile label="Leads de la red" value={count(data.totals.platformLeads)} note={change(data.totals.platformLeads, data.previousTotals.platformLeads)} />
-          <Tile label="Leads CRM" value={count(data.totals.crmLeads)} note={change(data.totals.crmLeads, data.previousTotals.crmLeads)} />
-          <Tile label="Inscritos" value={count(data.funnel.registered)} note={`${percent(data.funnel.registered, data.funnel.leads)} de los leads CRM`} />
-          <Tile label="Matrículas" value={count(data.totals.enrolled)} note={change(data.totals.enrolled, data.previousTotals.enrolled)} className="order-first col-span-2 lg:order-none lg:col-span-1" />
+          <Tile href="#/campanas?red=todas" label="Inversión" value={money(data.totals.spend)} note={change(data.totals.spend, data.previousTotals.spend)} />
+          <Tile href="#/campanas?red=todas" label="Leads de la red" value={count(data.totals.platformLeads)} note={change(data.totals.platformLeads, data.previousTotals.platformLeads)} />
+          <Tile href="#/admisiones" label="Leads CRM" value={count(data.totals.crmLeads)} note={change(data.totals.crmLeads, data.previousTotals.crmLeads)} />
+          <Tile href="#/admisiones" label="Inscritos" value={count(data.funnel.registered)} note={`${percent(data.funnel.registered, data.funnel.leads)} de los leads CRM`} />
+          <Tile href="#/admisiones" label="Matrículas" value={count(data.totals.enrolled)} note={change(data.totals.enrolled, data.previousTotals.enrolled)} className="order-first col-span-2 lg:order-none lg:col-span-1" />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Tile label="Costo por lead CRM" value={money(data.totals.costPerCrmLead)} note="solo campañas que cruzan" />
-          <Tile label="Costo por matrícula" value={money(data.totals.costPerEnrollment)} note="solo campañas que cruzan" />
+          <Tile href="#/datos/cruce" label="Costo por lead CRM" value={money(data.totals.costPerCrmLead)} note="solo campañas que cruzan" />
+          <Tile href="#/datos/cruce" label="Costo por matrícula" value={money(data.totals.costPerEnrollment)} note="solo campañas que cruzan" />
         </div>
         <Coverage coverage={data.coverage} />
         <Networks rows={data.byNetwork} />
