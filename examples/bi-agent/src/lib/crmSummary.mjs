@@ -19,7 +19,8 @@ export function crmSummary({ preset = 'last_90d', since, until } = {}) {
     stages = { ...db.prepare(`SELECT COUNT(*) AS leads, COALESCE(SUM(estado IN ('contactado','inscrito','matriculado')), 0) AS contacted,
       COALESCE(SUM(estado IN ('inscrito','matriculado')), 0) AS registered, COALESCE(SUM(estado = 'matriculado'), 0) AS enrolled,
       COALESCE(SUM(estado = 'descartado'), 0) AS discarded ${where}`).get(period) }
-    rankings = Object.fromEntries(DIMENSIONS.map((d) => [d, db.prepare(`SELECT ${d} AS name, COUNT(*) AS leads, SUM(estado = 'matriculado') AS enrollments ${where} GROUP BY ${d} ORDER BY enrollments DESC, leads DESC, name`).all(period).map((r) => ({ ...r }))]))
+    rankings = Object.fromEntries(DIMENSIONS.map((d) => [d, db.prepare(`SELECT ${d} AS name, COUNT(*) AS leads, SUM(estado IN ('contactado','inscrito','matriculado')) AS contacted,
+      SUM(estado IN ('inscrito','matriculado')) AS registered, SUM(estado = 'matriculado') AS enrollments ${where} GROUP BY ${d} ORDER BY enrollments DESC, leads DESC, name`).all(period).map((r) => ({ ...r }))]))
   } finally {
     db.close()
   }

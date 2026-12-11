@@ -110,7 +110,7 @@ export default function GoalsPanel() {
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm">Proyección lineal: lo acumulado más el promedio de los últimos 7 días cerrados por los días que faltan.</p>
-      {error && <p className="text-destructive text-sm">{error}</p>}
+      {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
       <div className="grid gap-4 lg:grid-cols-2">
         {data.goals.map((g) => <GoalCard key={g.id} g={g} onDelete={() => { if (window.confirm('¿Eliminar esta meta?')) change(api<State>(`/api/goals?id=${g.id}`, 'DELETE')) }} />)}
       </div>
@@ -119,7 +119,7 @@ export default function GoalsPanel() {
         <CardHeader><CardTitle>Nueva meta</CardTitle></CardHeader>
         <CardContent>
           <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <label className="text-muted-foreground text-xs">Métrica<select name="metric" className={input}><option value="leads">Leads</option><option value="spend">Inversión (USD)</option><option value="cpl">CPL máximo (USD)</option></select></label>
+            <label className="text-muted-foreground text-xs">Métrica<select name="metric" className={input}><option value="leads">Leads</option><option value="spend">Inversión (US$)</option><option value="cpl">CPL máximo (US$)</option></select></label>
             <label className="text-muted-foreground text-xs">Red<select name="network" className={input} value={network} onChange={(e) => setNetwork(e.target.value)}><option value="">Todas</option>{Object.entries(NETWORKS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
             <label className="text-muted-foreground text-xs">Campaña<select name="campaign_name" className={input}><option value="">Todas</option>{data.campaigns.filter((c) => !network || c.network === network).map((c) => <option key={`${c.network}|${c.campaign_name}`} value={c.campaign_name}>{c.campaign_name}</option>)}</select></label>
             <label className="text-muted-foreground text-xs">Objetivo<input name="target" type="number" min="0.01" step="any" required className={input} /></label>

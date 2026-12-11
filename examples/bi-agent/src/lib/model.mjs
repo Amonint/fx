@@ -21,7 +21,8 @@ const split = (hash) => {
   return { parts: path.split('/').filter(Boolean), params: new URLSearchParams(search) }
 }
 
-// Devuelve el hash definitivo. `keep` es el último periodo visto: se añade a los enlaces que no lo traen.
+// Devuelve el hash definitivo. `keep` es el último periodo y red vistos: se añaden a los enlaces que no los traen.
+// `red=todas` quita el filtro de red.
 export function canonicalHash(hash, keep = {}) {
   const { parts, params } = split(hash)
   let [area = 'panel', ...rest] = parts
@@ -34,6 +35,8 @@ export function canonicalHash(hash, keep = {}) {
   if (Object.hasOwn(LEGACY, area)) [area, ...rest] = [...LEGACY[area], ...rest]
   if (!AREAS.some((a) => a.id === area)) [area, rest] = ['panel', []]
   if (!params.has('periodo') && keep.periodo) for (const key of ['periodo', 'since', 'until']) if (keep[key]) params.set(key, keep[key])
+  if (params.get('red') === 'todas') params.delete('red')
+  else if (!params.has('red') && keep.red) params.set('red', keep.red)
   const search = params.toString().replaceAll('%2C', ',')
   return `#/${[area, ...rest].join('/')}${search ? `?${search}` : ''}`
 }

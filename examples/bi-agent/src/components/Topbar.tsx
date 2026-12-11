@@ -28,7 +28,8 @@ export default function Topbar({ route, sources }: { route: Route; sources: Sour
   const user = useUser()
   const connected = sources.filter((s) => s.status !== 'not_connected')
   const ok = connected.filter((s) => !hasProblem(s)).length
-  const withPeriod = route.area === 'panel' || route.area === 'campanas' || route.area === 'admisiones'
+  // Datos usa el periodo en Cruce y Exportar; Fuentes, Envíos e Integraciones no dependen de fechas.
+  const withPeriod = route.area === 'datos' ? route.section === 'cruce' || (route.section === 'exportar' && !route.sub) : route.area !== 'ajustes'
   const status = cn('rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap', ok < connected.length ? 'bg-amber-soft text-foreground' : 'bg-subtle text-muted-foreground')
   return (
     <header className="border-border bg-surface/95 sticky top-0 z-40 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2 backdrop-blur md:px-6">

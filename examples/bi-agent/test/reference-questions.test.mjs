@@ -20,15 +20,15 @@ seedDatabase(process.env.BI_SQLITE_PATH)
 test.after(() => rmSync(dir, { recursive: true, force: true }))
 
 const EXPECTED = [
-  [['linkedin', 18613.43], ['meta', 21776.6], ['tiktok', 7804.89], ['x', 29171.4]],
+  [['linkedin', 18613.43], ['meta', 21776.6], ['tiktok', 7804.89], ['x', 38831.39]],
   [['linkedin', 0], ['meta', 358], ['tiktok', 215], ['x', null]],
   [[19.8988]],
-  [['linkedin', 0.6433], ['meta', 1.9779], ['tiktok', 1.7199], ['x', 2.8157]],
-  [['linkedin', 5.3838], ['meta', 0.8039], ['tiktok', 0.335], ['x', 0.2963]],
+  [['linkedin', 0.6433], ['meta', 1.9779], ['tiktok', 1.7199], ['x', 2.7992]],
+  [['linkedin', 5.3838], ['meta', 0.8039], ['tiktok', 0.335], ['x', 0.2962]],
   [['MKT MAD 2026-1 PREGRADO', 14.734], ['MKT MEL 2026-1 HOMOLOGACION', 19.5156], ['MKT MEL 2026-1 POSGRADOS', 15.849]],
   [[7]],
   [['MKT MEL 2026-1 HOMOLOGACION', 18.7353]],
-  [['MKT MEL 2026-1 TECNOLOGIAS', 30827.38], ['MKT MEL 2026-1 BECAS', 29774.3], ['MKT MEL 2026-1 IDIOMAS', 24661.39]],
+  [['MKT MEL 2026-1 TECNOLOGIAS', 30827.38], ['MKT MEL 2026-1 BECAS', 29774.3], ['MKT MEL 2026-1 CASA ABIERTA', 27759.72]],
   [[5947, 758]],
   [[1, 85], [2, 129], [3, 120], [4, 116], [5, 89], [6, 111], [7, 108]],
   [['Derecho', 280], ['Psicología', 263], ['Tecnologías de la Información', 257]],

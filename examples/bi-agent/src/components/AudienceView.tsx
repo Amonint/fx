@@ -79,7 +79,7 @@ function MetaAudience({ rows, geoRows, placementRows, targetCpl }: { rows: AgeGe
         <Panel title="¿Quién genera los leads?" question="Leads por rango de edad: hombres a la izquierda, mujeres a la derecha." option={pyramid} height={360} />
         <Panel title="¿Quién convierte barato?" question="CPL por edad frente al objetivo. Verde cumple, rojo lo supera." option={cplByAge} height={360} />
         <Panel title="¿Dónde rinde más la inversión?" question="Inversión (barras) y CPL (línea) en las regiones con más gasto." option={geoOption} />
-        <Panel title="¿Qué ubicaciones conviene excluir?" question="CPL por plataforma y posición (las 10 con más inversión), contra el objetivo." option={placementOption} />
+        <Panel title="¿Qué ubicaciones conviene excluir?" question="CPL por plataforma y posición (las 10 con más inversión), contra el objetivo." option={placementOption} height={440} />
       </div>
     </div>
   )

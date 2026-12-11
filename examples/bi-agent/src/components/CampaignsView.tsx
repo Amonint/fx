@@ -25,7 +25,7 @@ export default function CampaignsView({ route }: { route: Route }) {
   const href = (tab?: string) => {
     const keep = new URLSearchParams(query)
     if (red && tab !== 'organico') keep.set('red', red)
-    if (instagram && tab === 'audiencia') keep.set('red', 'instagram')
+    if (instagram) keep.set('red', tab === 'audiencia' ? 'instagram' : 'todas')
     return `#/campanas${tab ? `/${tab}` : ''}?${keep}`
   }
   const label = red ? networkNames[red] : 'Todas las redes'
@@ -42,7 +42,7 @@ export default function CampaignsView({ route }: { route: Route }) {
         <div className="flex flex-wrap items-center gap-2">
           {section !== 'organico' && !instagram && (
             <label className="flex items-center gap-2 text-sm">Red
-              <select className={cn(inputClass, 'h-8 w-auto')} value={red ?? ''} onChange={(e) => setQuery({ red: e.target.value || undefined })}>
+              <select className={cn(inputClass, 'h-8 w-auto')} value={red ?? ''} onChange={(e) => setQuery({ red: e.target.value || 'todas' })}>
                 <option value="">Todas</option>
                 {AD_NETWORKS.filter(can).map((n) => <option key={n} value={n}>{networkNames[n]}</option>)}
               </select>

@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { appStore, getSetting, setSetting } from './appStore.mjs'
 import { queryDatabase } from './database.mjs'
+import { money } from './format.mjs'
 import { resolveDatePreset } from './export-catalog.mjs'
 import { networkTables } from './exportRunner.mjs'
 import { createFeed, listFeeds } from './feeds.mjs'
@@ -50,7 +51,7 @@ export function seedPowerbiDemo(now = new Date()) {
   }
 }
 
-const usd = (n) => `${Number(n).toLocaleString('es-EC', { maximumFractionDigits: 2 })} USD`
+const usd = (n) => money(Number(n))
 const names = { meta: 'Meta Ads', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
 
 export function seedMemoryDemo(userId = null, now = new Date()) {

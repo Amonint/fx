@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Brain, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { withoutPeriod } from '@/lib/agentStream.mjs'
 import { when } from '@/lib/format.mjs'
 
 type Memory = { id: string; content: string; createdAt: string; updatedAt: string }
@@ -48,7 +47,7 @@ export default function MemoryView() {
   }
 
   async function removeConversation(conversation: Conversation) {
-    if (!confirm(`¿Borrar la conversación «${withoutPeriod(conversation.title)}»?`)) return
+    if (!confirm(`¿Borrar la conversación «${conversation.title}»?`)) return
     if (await request(`/api/memories/${conversation.id}?tipo=conversacion`, 'DELETE')) load()
   }
 
@@ -62,7 +61,7 @@ export default function MemoryView() {
       <Card><CardContent>
         <form onSubmit={add} className="space-y-2">
           <label htmlFor="memory-new" className="text-sm font-medium">Añadir una memoria</label>
-          <textarea id="memory-new" rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ej. La meta de CPL de la campaña de homologación es 6 USD." className={inputClass} />
+          <textarea id="memory-new" rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ej. La meta de CPL de la campaña de homologación es US$ 6." className={inputClass} />
           <div className="flex items-center justify-between gap-2">
             <p className="text-muted-foreground text-xs">También puedes decirle al agente «recuerda que…».</p>
             <Button type="submit" size="sm" disabled={!draft.trim()}><Plus className="size-4" />Guardar</Button>
@@ -108,17 +107,17 @@ export default function MemoryView() {
           {conversations.map((c) => (
             <Card key={c.id}><CardContent className="flex items-start gap-3">
               <details className="min-w-0 flex-1">
-                <summary className="cursor-pointer text-sm font-medium">{withoutPeriod(c.title)}{c.id.startsWith('demo-') && <Demo />}</summary>
+                <summary className="cursor-pointer text-sm font-medium">{c.title}{c.id.startsWith('demo-') && <Demo />}</summary>
                 <ol className="mt-3 space-y-3">
                   {c.turns.map((turn, i) => (
                     <li key={i} className="space-y-1.5">
-                      <p className="bg-primary text-primary-foreground ml-auto w-fit max-w-[85%] rounded-2xl px-3 py-1.5 text-sm">{withoutPeriod(turn.question)}</p>
+                      <p className="bg-primary text-primary-foreground ml-auto w-fit max-w-[85%] rounded-2xl px-3 py-1.5 text-sm">{turn.question}</p>
                       <p className="bg-subtle w-fit max-w-[95%] rounded-2xl px-3 py-1.5 text-sm">{turn.answer}</p>
                     </li>
                   ))}
                 </ol>
               </details>
-              <Button variant="ghost" size="icon-sm" aria-label={`Borrar conversación ${withoutPeriod(c.title)}`} onClick={() => removeConversation(c)}><Trash2 /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Borrar conversación ${c.title}`} onClick={() => removeConversation(c)}><Trash2 /></Button>
             </CardContent></Card>
           ))}
         </div>

@@ -78,7 +78,7 @@ export function buildDualAxisLineOption(rows, xKey, yKeys, title = '') {
   const [left, right] = yKeys
   return {
     ...base(title),
-    xAxis: { type: 'category', data: rows.map((row) => row[xKey]), axisLabel: categoryAxisLabel(rows.length) },
+    xAxis: { type: 'category', data: rows.map((row) => row[xKey]), axisLabel: { hideOverlap: true } },
     yAxis: [{ type: 'value', name: left }, { type: 'value', name: right }],
     series: [
       { name: left, type: 'line', smooth: true, yAxisIndex: 0, data: rows.map((row) => row[left]) },
@@ -165,26 +165,15 @@ export function buildTargetBarOption(rows, nameKey, valueKey, targetKey, title =
     ...base(title),
     legend: { show: false },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: fmt },
-    yAxis: { type: 'category', data: sorted.map((r) => r[nameKey]) },
-    xAxis: { type: 'value' },
+    yAxis: { type: 'category', data: sorted.map((r) => r[nameKey]), axisLabel: { width: 110, overflow: 'break', lineHeight: 11 } },
+    // A 390 px quedan pocos cortes en el eje y sitio para la etiqueta de la barra más larga.
+    grid: { ...base(title).grid, right: 72 },
+    xAxis: { type: 'value', splitNumber: 3, axisLabel: { hideOverlap: true } },
     series: [{
       type: 'bar',
       data: sorted.map((r) => ({ value: r[valueKey], itemStyle: { color: r[valueKey] <= r[targetKey] ? OK : r[valueKey] <= r[targetKey] * 1.3 ? WARN : BAD } })),
       label: { show: true, position: 'right', formatter: ({ value }) => fmt(value) },
     }],
-  }
-}
-
-// Dos series diarias con ejes distintos (inversión barras + CPL línea).
-export function buildSpendCplOption(rows, title = '') {
-  return {
-    ...base(title),
-    xAxis: { type: 'category', data: rows.map((r) => r.date), axisLabel: categoryAxisLabel(rows.length) },
-    yAxis: [{ type: 'value', name: 'Inversión' }, { type: 'value', name: 'CPL' }],
-    series: [
-      { name: 'Inversión', type: 'bar', yAxisIndex: 0, data: rows.map((r) => r.spend) },
-      { name: 'CPL', type: 'line', smooth: true, yAxisIndex: 1, showSymbol: false, data: rows.map((r) => r.cpl) },
-    ],
   }
 }
 
@@ -259,23 +248,12 @@ export function buildPyramidOption(rows, title = '', fmt = count) {
 export function buildBarLineOption(rows, nameKey, barKey, lineKey, barName, lineName, title = '') {
   return {
     ...base(title),
-    xAxis: { type: 'category', data: rows.map((r) => r[nameKey]), axisLabel: categoryAxisLabel(rows.length) },
+    xAxis: { type: 'category', data: rows.map((r) => r[nameKey]), axisLabel: { interval: 0, rotate: 45 } },
     yAxis: [{ type: 'value', name: barName }, { type: 'value', name: lineName }],
     series: [
       { name: barName, type: 'bar', data: rows.map((r) => r[barKey]) },
       { name: lineName, type: 'line', yAxisIndex: 1, data: rows.map((r) => r[lineKey]) },
     ],
-  }
-}
-
-// Barras apiladas por etapa (leads → conversaciones → compras) por categoría.
-export function buildGroupedBarOption(rows, nameKey, series, title = '') {
-  return {
-    ...base(title),
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    xAxis: { type: 'category', data: rows.map((r) => r[nameKey]), axisLabel: { interval: 0, width: 110, overflow: 'break' } },
-    yAxis: { type: 'value' },
-    series: series.map(({ key, name }) => ({ name, type: 'bar', data: rows.map((r) => r[key]) })),
   }
 }
 

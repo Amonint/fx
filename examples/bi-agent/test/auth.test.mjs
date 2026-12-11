@@ -77,7 +77,8 @@ test('el recorte llega al agente, a la exportación y al CRM', () => {
   const [, query] = createBiTools(null, { access: tiktok })
   const run = (sql) => JSON.parse(query.execute({ sql, title: 't', chart: 'table' })).report.rows
   assert.deepEqual(run('SELECT DISTINCT network FROM pauta_diaria'), [{ network: 'tiktok' }])
-  assert.deepEqual(run('SELECT COUNT(*) AS n FROM pauta_diaria, meta_ad_insights'), [{ n: 0 }], 'ni con un join por comas')
+  assert.deepEqual(queryDatabase('SELECT COUNT(*) AS n FROM pauta_diaria, meta_ad_insights', undefined, { access: tiktok }).rows, [{ n: 0 }], 'ni con un join por comas')
+  assert.deepEqual(run('SELECT DISTINCT networks FROM pauta_crm WHERE spend IS NOT NULL'), [{ networks: 'tiktok' }], 'el cruce usa las mismas vistas recortadas')
   assert.deepEqual(run("SELECT COUNT(*) AS n FROM crm_leads WHERE campaign_name LIKE '%POSGRADOS'"), [{ n: 0 }])
   assert.throws(() => queryDatabase('SELECT * FROM main . pauta_diaria', undefined, { access: tiktok }), /Schema-qualified/)
   assert.throws(() => queryDatabase('SELECT * FROM "main".pauta_diaria', undefined, { access: tiktok }), /Schema-qualified/)

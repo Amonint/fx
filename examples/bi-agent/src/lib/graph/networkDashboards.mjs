@@ -158,7 +158,7 @@ export function getLinkedInDashboard({ today = ecuadorToday(), since, until } = 
 }
 
 // ------------------------------------------------------------------ X
-// Mismas reglas que pauta_diaria (mock/pauta-crm.mjs): cuenta en USD, campañas activas, tweets no borrados,
+// Mismas reglas que pauta_diaria (mock/pauta-crm.mjs): cuenta en USD, campañas activas o en pausa, tweets no borrados,
 // días UTC y 90 días de historia. Así el detalle de X cuadra con el resto del panel.
 const X_HISTORY_DAYS = 90
 
@@ -173,8 +173,7 @@ export function getXDashboard({ today = ecuadorToday(), since, until } = {}) {
   const data = (path, query) => get(path, query).data
   // La cuenta en USD, la misma moneda que suman Inicio y pauta_diaria.
   const withCampaigns = data('accounts').map((a) => ({ acc: a, campaigns: data(`accounts/${a.id}/campaigns`) }))
-  const { acc, campaigns: all } = withCampaigns.find((a) => a.campaigns[0]?.currency === 'USD')
-  const campaigns = all.filter((c) => c.entity_status === 'ACTIVE')
+  const { acc, campaigns } = withCampaigns.find((a) => a.campaigns[0]?.currency === 'USD')
   const lineItems = data(`accounts/${acc.id}/line_items`).filter((l) => campaigns.some((c) => c.id === l.campaign_id))
   const pt = data(`accounts/${acc.id}/promoted_tweets`).filter((p) => lineItems.some((l) => l.id === p.line_item_id))
   const range = closed(today, 7, since, until)
@@ -225,12 +224,12 @@ export function getXDashboard({ today = ecuadorToday(), since, until } = {}) {
   return {
     network: 'x', account: acc.name, currency: campaigns[0]?.currency ?? 'USD', period: { from: range.since, to: range.until },
     flat: [
-      { table: 'x_ads_daily', description: 'X Ads API stats/accounts/:id, entity PROMOTED_TWEET, hourly stats of the last 7 days summed by UTC day, active campaigns only.', rows: daily },
-      { table: 'x_ads_campaigns', description: 'X Ads API stats of the promoted tweets of each active campaign, metric groups ENGAGEMENT and BILLING (spend = billed_charge_local_micro / 1e6). engagementRate is derived by the app.', rows: withEr(byCampaign), derived: ['engagementRate'] },
+      { table: 'x_ads_daily', description: 'X Ads API stats/accounts/:id, entity PROMOTED_TWEET, hourly stats of the last 7 days summed by UTC day.', rows: daily },
+      { table: 'x_ads_campaigns', description: 'X Ads API stats of the promoted tweets of each campaign, metric groups ENGAGEMENT and BILLING (spend = billed_charge_local_micro / 1e6). engagementRate is derived by the app.', rows: withEr(byCampaign), derived: ['engagementRate'] },
       { table: 'x_ads_promoted_tweets', description: 'X Ads API stats entity PROMOTED_TWEET. engagementRate is derived by the app.', rows: withEr(tweets), derived: ['engagementRate'] },
     ],
     totals: { spend: r2(sum('spend')), impressions: sum('impressions'), clicks: sum('clicks'), reach: null, engagements: sum('engagements') },
-    notes: ['Las campañas en pausa no se suman: la pauta unificada solo cuenta campañas activas, así X cuadra con Panel y Asistente.', `X guarda ${X_HISTORY_DAYS} días de historia en esta demo.`, 'La tasa de engagement se calcula aquí (derived): engagements / impressions.', 'Sin audiencia: la segmentación existe solo en jobs asíncronos y el mock no genera filas segmentadas (forma de `segment` no documentada).'],
+    notes: [`X guarda ${X_HISTORY_DAYS} días de historia en esta demo.`, 'La tasa de engagement se calcula aquí (derived): engagements / impressions.', 'Sin audiencia: la segmentación existe solo en jobs asíncronos y el mock no genera filas segmentadas (forma de `segment` no documentada).'],
     kpis: [
       { label: 'Gasto (billed_charge)', value: r2(sum('spend')), fmt: 'money' }, { label: 'Impresiones', value: sum('impressions'), fmt: 'int' }, { label: 'Interacciones (engagements)', value: sum('engagements'), fmt: 'int' },
       { label: 'Clics', value: sum('clicks'), fmt: 'int' }, { label: 'Seguidores ganados (follows)', value: sum('follows'), fmt: 'int' }, { label: 'Tasa de engagement', value: r2(div(sum('engagements'), sum('impressions')) * 100), fmt: 'pct', derived: true },

@@ -40,11 +40,11 @@ export default function NetworkExportPanel({ network, onSpec }: { network: strin
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_20rem]">
       <Card><CardContent className="space-y-3">
         <Select value={table} onValueChange={setTable}>
-          <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Tabla" className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent>{tables.map((t) => <SelectItem key={t.table} value={t.table}>{t.table}</SelectItem>)}</SelectContent>
         </Select>
         {current && <p className="text-muted-foreground text-xs">{current.description}</p>}
-        <label className="border-input flex items-center gap-2 rounded-lg border px-2.5 py-1.5"><Search className="text-muted-foreground size-4" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar campo…" className="flex-1 bg-transparent text-sm outline-none" /></label>
+        <label className="border-input flex items-center gap-2 rounded-lg border px-2.5 py-1.5"><Search className="text-muted-foreground size-4" /><input aria-label="Buscar campo" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar campo…" className="flex-1 bg-transparent text-sm outline-none" /></label>
         <div className="divide-border divide-y rounded-lg border">
           {cols.map((c) => (
             <label key={c.key} className="hover:bg-subtle flex cursor-pointer items-start gap-3 px-3 py-2 text-sm">

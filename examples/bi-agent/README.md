@@ -1,6 +1,6 @@
 # fx BI agent
 
-Astro example that uses `libfx` tools to answer BI questions with read-only SQLite queries and custom SVG reports.
+Astro example that uses `libfx` tools to answer BI questions with read-only SQLite queries and chart reports.
 
 ## Quick start
 
@@ -19,8 +19,10 @@ The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select anoth
 
 - Schema discovery through `get_bi_schema`.
 - Read-only `SELECT` and `WITH` queries through `run_bi_query`.
-- Table, KPI, bar, and line reports rendered with SVG.
+- Table, KPI, and chart reports rendered with ECharts.
 - SQL validation, a 500-row result limit, and the executed SQL shown in the report.
+- Spend and CRM figures are crossed in the `pauta_crm` view (one row per date and campaign). Queries whose joins could multiply spend are rejected.
+- The period and network filters live in the URL, apply across areas, and reach the assistant as their own request field. In Export, the period applies to Meta tables only, and the screen says so.
 - **Export data**: pick a network (Meta Ads, Instagram, TikTok, LinkedIn, X), its own fields, and download CSV or XLSX, as a flat or long table.
 - **Power BI integration**: save an export as a *feed* and Power BI pulls it by URL (`Get data > Web`), so nobody downloads files by hand. Feeds use relative date ranges and a rotatable token.
 - **Configurable agent**: from the panel, choose the model provider (Gemini or any OpenAI-compatible endpoint), write the business context, upload knowledge documents, and limit which networks the agent can query.

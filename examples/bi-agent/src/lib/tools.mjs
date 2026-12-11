@@ -1,4 +1,4 @@
-import { getMetricDefinitions, queryDatabase, searchBiCatalog } from './database.mjs'
+import { assertNoSpendFanout, getMetricDefinitions, queryDatabase, searchBiCatalog } from './database.mjs'
 import { PERIOD_PRESETS, resolveDatePreset } from './export-catalog.mjs'
 import { chooseChart } from './report.mjs'
 
@@ -24,7 +24,7 @@ export function createBiTools(onReport, limits = {}) {
   },
   {
     name: 'run_bi_query',
-    description: 'Run one read-only SQLite SELECT query and return rows plus a BI chart definition. Never use this tool for writes.',
+    description: 'Run one read-only SQLite SELECT query and return rows plus a BI chart definition. To combine spend with CRM leads or enrollments query pauta_crm alone: joins that repeat spend are rejected. Never use this tool for writes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -49,10 +49,13 @@ export function createBiTools(onReport, limits = {}) {
     execute(input) {
       if (/'now'|\bcurrent_(date|timestamp)\b/i.test(input.sql)) throw new Error('Do not compute dates in SQL: pass "period" and filter with :since and :until.')
       const usesPeriod = /:since\b|:until\b/.test(input.sql)
-      if (usesPeriod !== Boolean(input.period)) throw new Error('Pass "period" together with date BETWEEN :since AND :until, or neither.')
+      // Si el modelo no pasa periodo, vale el de la barra (limits.period).
+      const asked = input.period ?? (usesPeriod && limits.period ? { preset: 'custom', ...limits.period } : undefined)
+      if (usesPeriod !== Boolean(asked)) throw new Error('Pass "period" together with date BETWEEN :since AND :until, or neither.')
       let period, params
-      if (input.period) {
-        period = resolveDatePreset(input.period.preset, input.period)
+      assertNoSpendFanout(input.sql)
+      if (asked) {
+        period = resolveDatePreset(asked.preset, asked)
         params = Object.fromEntries(Object.entries(period).filter(([key]) => new RegExp(`:${key}\\b`).test(input.sql)))
       }
       const result = queryDatabase(input.sql, params, limits)

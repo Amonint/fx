@@ -30,10 +30,10 @@ function Param({ label, children }: { label: string; children: React.ReactNode }
   return <div className="space-y-1"><label className="text-sm font-medium">{label}</label>{children}</div>
 }
 
-function Pick({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: Option[] }) {
+function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: Option[] }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label={label} className="w-full"><SelectValue /></SelectTrigger>
       <SelectContent>{options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
     </Select>
   )
@@ -83,7 +83,7 @@ function MetaPicker({ range, onSpec, onFeedBlocked }: { range: ReturnType<typeof
   return (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_20rem]">
           <Card><CardContent className="space-y-3">
-            <label className="border-input flex items-center gap-2 rounded-lg border px-2.5 py-1.5"><Search className="text-muted-foreground size-4" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar campo (ej. CPL, impresiones, alcance)…" className="flex-1 bg-transparent text-sm outline-none" /></label>
+            <label className="border-input flex items-center gap-2 rounded-lg border px-2.5 py-1.5"><Search className="text-muted-foreground size-4" /><input aria-label="Buscar campo" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar campo (ej. CPL, impresiones, alcance)…" className="flex-1 bg-transparent text-sm outline-none" /></label>
             <div className="divide-border divide-y rounded-lg border">
               {visible.map((g) => {
                 const isOpen = !!q || open.includes(g.title)
@@ -117,10 +117,10 @@ function MetaPicker({ range, onSpec, onFeedBlocked }: { range: ReturnType<typeof
             </CardContent></Card>
             <Card><CardContent className="space-y-3">
               <h2 className="text-sm font-semibold">Parámetros</h2>
-              <Param label="Rango de fechas"><Pick value={datePreset} onChange={setDatePreset} options={catalog.datePresets} /></Param>
-              {datePreset === 'custom' && <div className="flex gap-2">{[[since, setSince], [until, setUntil]].map(([v, set], i) => <input key={i} type="date" value={v as string} onChange={(e) => (set as (s: string) => void)(e.target.value)} className="border-input flex-1 rounded-md border bg-transparent px-2 py-1 text-sm" />)}</div>}
-              <Param label="Nivel"><Pick value={level} onChange={setLevel} options={catalog.levels} /></Param>
-              <Param label="Desagregar por"><Pick value={breakdown} onChange={setBreakdown} options={catalog.breakdowns} /></Param>
+              <Param label="Rango de fechas"><Pick label="Rango de fechas" value={datePreset} onChange={setDatePreset} options={catalog.datePresets} /></Param>
+              {datePreset === 'custom' && <div className="flex gap-2">{[[since, setSince], [until, setUntil]].map(([v, set], i) => <input key={i} aria-label={i ? 'Hasta' : 'Desde'} type="date" value={v as string} onChange={(e) => (set as (s: string) => void)(e.target.value)} className="border-input flex-1 rounded-md border bg-transparent px-2 py-1 text-sm" />)}</div>}
+              <Param label="Nivel"><Pick label="Nivel" value={level} onChange={setLevel} options={catalog.levels} /></Param>
+              <Param label="Desagregar por"><Pick label="Desagregar por" value={breakdown} onChange={setBreakdown} options={catalog.breakdowns} /></Param>
             </CardContent></Card>
           </div>
         </div>
@@ -131,7 +131,7 @@ export default function ExportView({ query }: { query: Query }) {
   // El feed se administra en Power BI, que es solo de administrador.
   const viewer = useUser()?.role === 'viewer'
   const range = initialRange(query)
-  const [network, setNetwork] = useState<NetworkKey>('meta')
+  const [network, setNetwork] = useState<NetworkKey>(() => networks.find(([k]) => k === query.red)?.[0] ?? 'meta')
   const [spec, setSpec] = useState<Spec | null>(null)
   const [blocked, setBlocked] = useState<string | null>(null)
   const [format, setFormat] = useState('csv')
@@ -172,7 +172,7 @@ export default function ExportView({ query }: { query: Query }) {
         <div className="w-56 space-y-1">
           <label className="text-sm font-medium">Red social</label>
           <Select value={network} onValueChange={(v) => setNetwork(v as NetworkKey)}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Red social" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {networks.map(([k, l]) => <SelectItem key={k} value={k}><span className="flex items-center gap-2"><BrandLogo brand={k} />{l}</span></SelectItem>)}
               <SelectItem value="whatsapp" disabled><span className="flex items-center gap-2"><BrandLogo brand="whatsapp" />WhatsApp (próximamente)</span></SelectItem>
@@ -181,16 +181,18 @@ export default function ExportView({ query }: { query: Query }) {
         </div>
       </div>
 
+      {network !== 'meta' && <p role="note" className="bg-amber-soft text-foreground rounded-lg px-3 py-2 text-sm">El periodo de la barra <b>no se aplica</b> a las tablas de {networks.find(([k]) => k === network)?.[1]}: se descargan completas, {network === 'instagram' ? 'con todo el historial de la demo' : 'con los últimos 7 días cerrados que guarda la demo'}. Solo Meta Ads filtra por fechas.</p>}
+
       {network === 'meta' ? <MetaPicker key={`${query.periodo}${query.since}${query.until}`} range={range} onSpec={setSpec} onFeedBlocked={setBlocked} /> : <NetworkExportPanel key={network} network={network} onSpec={setSpec} />}
 
       <div className="border-border bg-surface/95 sticky bottom-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 backdrop-blur md:px-4 md:py-3">
         <p className={cn('text-sm', msg?.error ? 'text-destructive' : 'text-muted-foreground')}>{msg?.text ?? blocked ?? (spec ? `${networks.find(([k]) => k === network)?.[1]} · ${format.toUpperCase()} · ${structure === 'long' ? 'tabla larga' : 'tabla plana'}` : 'Elige al menos un campo.')}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="w-36"><Pick value={structure} onChange={setStructure} options={[{ value: 'flat', label: 'Tabla plana' }, { value: 'long', label: 'Tabla larga' }]} /></div>
-          <div className="w-28"><Pick value={format} onChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'xlsx', label: 'XLSX' }]} /></div>
+          <div className="w-36"><Pick label="Estructura" value={structure} onChange={setStructure} options={[{ value: 'flat', label: 'Tabla plana' }, { value: 'long', label: 'Tabla larga' }]} /></div>
+          <div className="w-28"><Pick label="Formato" value={format} onChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'xlsx', label: 'XLSX' }]} /></div>
           {naming ? (
             <>
-              <input autoFocus value={feedName} onChange={(e) => setFeedName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveFeed()} placeholder="Nombre del feed" className="border-input w-44 rounded-md border bg-transparent px-2 py-1.5 text-sm" />
+              <input autoFocus aria-label="Nombre del feed" value={feedName} onChange={(e) => setFeedName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveFeed()} placeholder="Nombre del feed" className="border-input w-44 rounded-md border bg-transparent px-2 py-1.5 text-sm" />
               <Button onClick={saveFeed} disabled={busy || !feedName.trim()}>Guardar</Button>
               <Button variant="ghost" onClick={() => setNaming(false)}>Cancelar</Button>
             </>

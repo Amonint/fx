@@ -74,6 +74,12 @@ export default function RecordsTable({
                 key={rowIdx}
                 className={`hover:bg-muted/50 ${onSelectRow ? 'cursor-pointer' : ''} ${rowKey && row[rowKey] === selectedKey ? 'bg-accent' : ''}`}
                 onClick={() => onSelectRow?.(row)}
+                tabIndex={onSelectRow ? 0 : undefined}
+                onKeyDown={onSelectRow && ((e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  onSelectRow(row)
+                })}
               >
                 {columns.map((col) => (
                   <TableCell key={`${rowIdx}-${col}`}>

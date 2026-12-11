@@ -17,7 +17,7 @@ export function Panel({ title, question, option, height = 320 }: { title: string
 // Secciones dentro de un área: enlaces con la actual marcada.
 export function SectionNav({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
   return (
-    <nav aria-label={label} className="border-border mb-6 flex gap-1 overflow-x-auto border-b">
+    <nav aria-label={label} className="border-border mb-6 flex flex-wrap gap-x-1 border-b">
       {items.map((item) => (
         <a key={item.href} href={item.href} aria-current={item.active ? 'page' : undefined}
           className={cn('border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap', item.active ? 'border-primary text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent')}>
@@ -28,5 +28,9 @@ export function SectionNav({ label, items }: { label: string; items: { href: str
   )
 }
 
-// ponytail: aviso de la ola 0; cada área lo quita cuando lea el periodo de la URL.
-export const PeriodPending = () => <p className="text-muted-foreground mb-3 text-xs">El periodo de la barra superior todavía no filtra estas pantallas.</p>
+// Una cifra lleva a su detalle en la misma pantalla. Es un botón: el hash ya lo usa el enrutado.
+export function showDetail(id: string) {
+  const el = document.getElementById(id)
+  el?.scrollIntoView({ block: 'start' })
+  el?.focus({ preventScroll: true })
+}

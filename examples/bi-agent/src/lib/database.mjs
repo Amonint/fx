@@ -70,6 +70,45 @@ export function scopePauta(db, networks, access = currentAccess()) {
   const own = access ? ` AND (${AD_NETWORKS.map((n) => `(network = '${n}' AND ${accountCondition(access, n, 'account_name')})`).join(' OR ')})` : ''
   db.exec(`DROP VIEW IF EXISTS temp.pauta_diaria; CREATE TEMP VIEW pauta_diaria AS SELECT * FROM main.pauta_diaria WHERE network IN (${list || 'NULL'})${own}`)
 }
+// Pauta y CRM ya agregados por día y campaña: el único cruce que no repite el gasto. Es una vista temporal sin esquema,
+// así lee las vistas recortadas por permisos y dominios de la petición. El CRM no tiene red: `networks` es la de la campaña.
+const PAUTA_CRM_VIEW = `CREATE TEMP VIEW pauta_crm AS
+  WITH n AS (SELECT campaign_name, group_concat(DISTINCT network) AS networks FROM pauta_diaria GROUP BY campaign_name),
+  p AS (SELECT date, campaign_name, SUM(spend) AS spend, SUM(impressions) AS impressions, SUM(clicks) AS clicks, SUM(leads) AS platform_leads
+    FROM pauta_diaria GROUP BY date, campaign_name),
+  c AS (SELECT date, campaign_name, COUNT(*) AS leads_crm, SUM(estado IN ('contactado','inscrito','matriculado')) AS contacted,
+    SUM(estado IN ('inscrito','matriculado')) AS registered, SUM(estado = 'matriculado') AS enrollments
+    FROM crm_leads GROUP BY date, campaign_name)
+  SELECT date, campaign_name, n.networks, p.spend, p.impressions, p.clicks, p.platform_leads, c.leads_crm, c.contacted, c.registered, c.enrollments
+  FROM p FULL OUTER JOIN c USING (date, campaign_name) LEFT JOIN n USING (campaign_name)`
+
+// Tablas con gasto: unirlas fila a fila con otra tabla repite el importe.
+const SPEND_TABLES = new Set(['pauta_crm', 'pauta_diaria', 'pauta_redes', 'meta_ad_insights', 'meta_geo_breakdown', 'meta_platform_breakdown', 'tiktok_ads_daily', 'linkedin_ads_daily', 'x_ads_daily'])
+// Un `SELECT DISTINCT` solo de nombres e ids del anuncio tiene una fila por anuncio: unirlo no repite nada.
+const AD_DIMENSIONS = /\(\s*select\s+distinct\s+(?:(?:ad_id|ad_name|adset_id|adset_name|campaign_id|campaign_name)\s*,?\s*)+from\s+meta_ad_insights\s*\)/g
+const CLAUSE_END = new Set(['where', 'group', 'order', 'limit', 'having', 'union', 'intersect', 'except', 'select', 'window'])
+
+// Se miran las palabras de la consulta y no su forma: así no se escapan comas, comillas ni CTE.
+export function assertNoSpendFanout(sql) {
+  const text = sql.toLowerCase().replace(/'(?:[^']|'')*'/g, "''").replace(/["`[\]]/g, ' ').replace(AD_DIMENSIONS, ' ad_dimensions ')
+  const words = text.match(/[a-z_]\w*|[(),]/g) ?? []
+  const spend = new Set(words.filter((word) => SPEND_TABLES.has(word)))
+  if (!spend.size) return
+  const inFrom = [false]
+  let joins = false
+  words.forEach((word, i) => {
+    if (word === '(') inFrom.push(false)
+    else if (word === ')') inFrom.pop()
+    else if (word === 'from') inFrom[inFrom.length - 1] = true
+    else if (CLAUSE_END.has(word)) inFrom[inFrom.length - 1] = false
+    else if (word === ',' && inFrom.at(-1)) joins = true
+    else if (word === 'join' && words[i + 1] !== 'meta_adsets' && words[i + 1] !== 'ad_dimensions') joins = true
+  })
+  if (joins || spend.size > 1 || words.includes('crm_leads')) {
+    throw new Error('Esta consulta puede multiplicar el gasto. Para cruzar pauta con CRM usa solo pauta_crm (ya agregada por día y campaña), sin unirla con otra tabla (su columna de leads del CRM es leads_crm). Para varias redes usa pauta_diaria; para comparar periodos usa SUM(CASE WHEN ...) sin JOIN.')
+  }
+}
+
 const mutation = /\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|truncate)\b/i
 
 // ponytail: deterministic PRNG so the simulated dataset is stable across restarts/tests.
@@ -486,7 +525,10 @@ function createDemoDatabase() {
   // Pauta entre redes y CRM
   verifiedQuery.run('inversion leads y cpl por red', `SELECT network, SUM(spend) AS spend, SUM(leads) AS leads, ${PAUTA_CPL} AS cpl FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY network ORDER BY spend DESC`, 'Inversión, leads y CPL por red', 'table')
   verifiedQuery.run('matriculas por zona', "SELECT zona, COUNT(*) AS leads, SUM(estado = 'matriculado') AS matriculas FROM crm_leads WHERE date BETWEEN :since AND :until GROUP BY zona ORDER BY zona", 'Leads y matrículas por zona', 'bar')
-  verifiedQuery.run('costo por matricula por campaña', "WITH p AS (SELECT campaign_name, SUM(spend) AS spend FROM pauta_diaria WHERE date BETWEEN :since AND :until GROUP BY campaign_name), c AS (SELECT campaign_name, SUM(estado = 'matriculado') AS matriculas FROM crm_leads WHERE date BETWEEN :since AND :until GROUP BY campaign_name) SELECT p.campaign_name, p.spend, c.matriculas, p.spend / NULLIF(c.matriculas,0) AS costo_por_matricula FROM p JOIN c ON c.campaign_name = p.campaign_name ORDER BY costo_por_matricula", 'Costo por matrícula por campaña', 'table')
+  verifiedQuery.run('costo por matricula por campaña', "SELECT campaign_name, SUM(spend) AS spend, SUM(enrollments) AS matriculas, SUM(spend) / NULLIF(SUM(enrollments),0) AS costo_por_matricula FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY campaign_name HAVING SUM(spend) IS NOT NULL AND SUM(leads_crm) IS NOT NULL ORDER BY costo_por_matricula", 'Costo por matrícula por campaña', 'table')
+  // El total usa solo campañas que cruzan, igual que el Panel.
+  verifiedQuery.run('inversion, leads del CRM, matriculas y costo por matricula en total', "WITH c AS (SELECT campaign_name, SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(enrollments) AS matriculas FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY campaign_name) SELECT SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(matriculas) AS matriculas, SUM(CASE WHEN leads_crm IS NOT NULL THEN spend END) / NULLIF(SUM(CASE WHEN spend IS NOT NULL THEN matriculas END),0) AS costo_por_matricula FROM c", 'Inversión, leads, matrículas y costo por matrícula', 'table')
+  verifiedQuery.run('inversion leads del CRM y matriculas por red', "SELECT COALESCE(CASE WHEN instr(networks, ',') THEN 'varias' ELSE networks END, 'sin pauta') AS network, SUM(spend) AS spend, SUM(leads_crm) AS leads_crm, SUM(enrollments) AS matriculas FROM pauta_crm WHERE date BETWEEN :since AND :until GROUP BY 1 ORDER BY spend DESC", 'Inversión, leads del CRM y matrículas por red', 'table')
 
   return db
 }
@@ -495,7 +537,7 @@ function createDemoDatabase() {
 // (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
 const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
 const today = () => ecuadorToday()
-const SCHEMA_VERSION = 4 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
+const SCHEMA_VERSION = 6 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
 
 function seededIsFresh(path) {
   if (!existsSync(path)) return false
@@ -551,6 +593,7 @@ export function openDatabase(access = currentAccess()) {
   if (!custom && !seededIsFresh(seededPath)) seedDatabase(seededPath)
   const db = new DatabaseSync(custom ? path : seededPath, { readOnly: true })
   if (access) applyAccess(db, access)
+  db.exec(PAUTA_CRM_VIEW)
   return db
 }
 
