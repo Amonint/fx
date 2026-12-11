@@ -83,21 +83,21 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
       <Card><CardContent className="max-w-2xl space-y-4">
         {current === 'modelo' && (<>
           <Field label="Proveedor">
-            <select className={input} value={v.provider} onChange={(e) => set({ provider: e.target.value as Config['provider'], model: e.target.value === 'gemini' ? 'gemini-3.5-flash-lite' : '' })}>
+            <select aria-label="Proveedor" className={input} value={v.provider} onChange={(e) => set({ provider: e.target.value as Config['provider'], model: e.target.value === 'gemini' ? 'gemini-3.5-flash-lite' : '' })}>
               <option value="gemini">Google Gemini</option><option value="openai">Compatible con OpenAI (OpenAI, Azure, OpenRouter, Ollama…)</option>
             </select>
           </Field>
-          {v.provider === 'openai' && <Field label="URL base" hint="Ej. https://api.openai.com/v1"><input className={input} value={v.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} /></Field>}
-          <Field label="Modelo" hint="Debe soportar llamadas a herramientas (tool calling)."><input className={input} value={v.model} onChange={(e) => set({ model: e.target.value })} /></Field>
+          {v.provider === 'openai' && <Field label="URL base" hint="Ej. https://api.openai.com/v1"><input aria-label="URL base" className={input} value={v.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} /></Field>}
+          <Field label="Modelo" hint="Debe soportar llamadas a herramientas (tool calling)."><input aria-label="Modelo" className={input} value={v.model} onChange={(e) => set({ model: e.target.value })} /></Field>
           <Field label="Clave de API" hint={cfg.hasKey ? `Clave guardada ${cfg.keyHint}${cfg.keySource === 'env' ? ' (de la variable de entorno)' : ''}. Escribe una nueva solo para cambiarla.` : 'Aún no hay clave. Se guarda en el servidor y no vuelve al navegador.'}>
-            <input className={input} type="password" autoComplete="off" placeholder={cfg.hasKey ? '••••••••' : ''} value={draft.apiKey ?? ''} onChange={(e) => set({ apiKey: e.target.value })} />
+            <input aria-label="Clave de API" className={input} type="password" autoComplete="off" placeholder={cfg.hasKey ? '••••••••' : ''} value={draft.apiKey ?? ''} onChange={(e) => set({ apiKey: e.target.value })} />
           </Field>
           {footer(['provider', 'model', 'baseUrl', 'apiKey'], <Button variant="outline" onClick={test} disabled={busy || Object.keys(draft).length > 0} title={Object.keys(draft).length ? 'Guarda primero los cambios' : undefined}>Probar conexión</Button>)}
         </>)}
 
         {current === 'contexto' && (<>
           <Field label="Contexto del negocio" hint={`${count(v.context.length)} / 8.000 caracteres. El agente lo lee en cada pregunta: negocio, glosario de KPIs, metas, tono e idioma.`}>
-            <textarea className={cn(input, 'min-h-72 font-mono')} value={v.context} onChange={(e) => set({ context: e.target.value })} placeholder={template} />
+            <textarea aria-label="Contexto" className={cn(input, 'min-h-72 font-mono')} value={v.context} onChange={(e) => set({ context: e.target.value })} placeholder={template} />
           </Field>
           {footer(['context'], <><Button variant="ghost" onClick={() => set({ context: template })}>Usar plantilla</Button><Button variant="ghost" onClick={() => set({ context: '' })}>Vaciar</Button></>)}
         </>)}
@@ -125,7 +125,7 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
               ))}
             </div>
           </Field>
-          <Field label="Filas máximas por consulta" hint="Entre 10 y 499. Más filas gastan más tokens."><input className={input} type="number" min={10} max={499} value={v.previewRows} onChange={(e) => set({ previewRows: Number(e.target.value) })} /></Field>
+          <Field label="Filas máximas por consulta" hint="Entre 10 y 499. Más filas gastan más tokens."><input aria-label="Filas máximas por consulta" className={input} type="number" min={10} max={499} value={v.previewRows} onChange={(e) => set({ previewRows: Number(e.target.value) })} /></Field>
           {footer(['domains', 'previewRows'])}
         </>)}
       </CardContent></Card>
