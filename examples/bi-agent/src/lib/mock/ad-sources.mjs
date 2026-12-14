@@ -95,7 +95,7 @@ export function googleAdsRows(today) {
       const cut = name === STORIES.trackingOutage.campaign && lately(date, today, STORIES.trackingOutage.days)
       const conversions = Math.round(clicks * leadRate * (0.8 + rand() * 0.4) * (cut ? STORIES.trackingOutage.factor : 1))
       rows.push({
-        customer: { id: '5550001111', descriptiveName: 'Google Ads — Admisiones (demo)', currencyCode: 'USD' },
+        customer: /POSGRADO|MAESTR|EDUCACION CONTINUA|WEBINAR/.test(name) ? { id: '5550002222', descriptiveName: 'Universidad Andina Demo · Posgrados', currencyCode: 'USD' } : { id: '5550001111', descriptiveName: 'Universidad Andina Demo · Grado', currencyCode: 'USD' },
         campaign: { id: `${7000 + c}`, name, advertisingChannelType: channel },
         adGroup: { id: `${8000 + c * 10 + g}`, name: group },
         adGroupAd: { ad: { id: adId, name: `${channel === 'SEARCH' ? 'Anuncio de texto' : 'Banner'} ${g + 1}` } },

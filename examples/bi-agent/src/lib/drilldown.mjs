@@ -5,6 +5,7 @@
 //  - la pauta siempre trae todos sus IDs, así que cada fila de gasto cae en un solo hijo;
 //  - un lead atribuido solo por campaña (sin anuncio) cae en «Sin conjunto identificado» / «Sin anuncio identificado»;
 //  - los leads sin red (offline, directo, sin identificadores) no pertenecen a ninguna campaña: van aparte.
+import { leadTouches } from './crmCampaigns.mjs'
 import { openDatabase } from './database.mjs'
 import { daysBetween, ecuadorToday, resolvePeriod } from './period.mjs'
 import { NETWORK_NAMES } from './model.mjs'
@@ -262,7 +263,7 @@ export function leadDetail(text) {
         ad: r.ad_id ? label.get(`a|${r.network}|${r.ad_id}`) ?? r.ad_id : null,
         firstPaidCampaign: r.first_campaign_name,
       },
-      zone: r.zona, timeline,
+      zone: r.zona, timeline, advisor: r.advisor ?? null, form: r.form ?? null, lossReason: r.loss_reason ?? null, originalSource: r.original_source ?? null, touches: leadTouches(id),
     }
   } finally {
     db.close()

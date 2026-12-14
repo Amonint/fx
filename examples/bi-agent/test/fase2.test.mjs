@@ -72,8 +72,9 @@ test('tabla de mapeo: toda campaña de la pauta tiene su fila, y las del mapa ll
   const rows = all('SELECT campaign_name_raw AS name, nivel, programa, mapping_source FROM dim_campaign')
   for (const r of rows) {
     const map = CAMPAIGN_MAP[r.name]
-    assert.equal(r.mapping_source, map ? 'manual' : 'sin mapeo', r.name)
-    assert.equal(r.nivel, map?.nivel ?? null, r.name)
+    assert.equal(r.mapping_source, map ? 'manual' : 'inferido del nombre', r.name)
+    assert.ok(['grado', 'posgrado'].includes(r.nivel), r.name)
+    if (map) assert.equal(r.nivel, map.nivel, r.name)
     assert.equal(r.programa, PROGRAMS.find((p) => p.id === map?.programa)?.programa ?? 'Marca o genérica', r.name)
   }
   assert.ok(rows.some((r) => r.mapping_source === 'manual'))

@@ -114,7 +114,7 @@ export function buildTikTokMock({ seed = 20260630, endDate = DEFAULT_END_DATE, d
   const startMs = endMs - (days - 1) * dayMs
   const advertiser = {
     advertiser_id: ADVERTISER_ID, status: 'STATUS_ENABLE', role: 'ROLE_ADVERTISER', rejection_reason: '',
-    name: 'Mock Advertiser TikTok', timezone: 'Etc/GMT+5', display_timezone: 'America/Guayaquil',
+    name: 'Universidad Andina Demo · TikTok', timezone: 'Etc/GMT+5', display_timezone: 'America/Guayaquil',
     company: 'Mock Company S.A.', industry: '290303', address: null, country: 'EC', advertiser_account_type: 'AUCTION',
     currency: 'USD', contacter: null, email: null, cellphone_number: null, telephone_number: null, language: 'es',
     license_no: 'MOCK-0001', license_url: 'https://example.invalid/license.png', description: 'Cuenta de prueba (mock)',

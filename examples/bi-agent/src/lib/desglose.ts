@@ -34,6 +34,8 @@ export type Leads = { period: Period; total: number; page: number; pageSize: num
 export type LeadDetail = LeadRow & {
   origin: { network: AdNetwork | null; account: string | null; campaign: string; adset: string | null; ad: string | null; firstPaidCampaign: string | null }
   zone: number | null; timeline: { stage: string; date: string }[]
+  advisor: string | null; form: string | null; lossReason: string | null; originalSource: string | null
+  touches: { name: string; channel: string; date: string; delivered: number; opened: number; replied: number }[]
 }
 export type AdDetail = {
   period: Period; network: AdNetwork; adId: string; name: string

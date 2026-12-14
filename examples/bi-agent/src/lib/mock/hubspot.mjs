@@ -3,7 +3,7 @@
 import { mulberry32 } from './prng.mjs'
 import { addDays, daysBetween } from '../today.mjs'
 import {
-  CAMPAIGN_MAP, CENTERS, CRM_ONLY_CAMPAIGNS, NOT_IN_CRM, PIPELINE, PROGRAMS, STORIES, periodFor, programById,
+  ADVISORS, CAMPAIGN_MAP, CENTERS, CRM_CAMPAIGNS, FORMS, LOSS_REASONS, CRM_ONLY_CAMPAIGNS, NOT_IN_CRM, PIPELINE, PROGRAMS, STORIES, periodFor, programById,
 } from '../universidad.mjs'
 
 // Calidad del lead según de dónde viene: multiplica la probabilidad de calificar y de postular.
@@ -21,7 +21,7 @@ export function buildHubspot(facts, today) {
   const weighted = (list) => { let r = rand() * list.reduce((s, i) => s + i.weight, 0); return list.find((i) => (r -= i.weight) < 0) ?? list.at(-1) }
   const between = (a, b) => a + Math.floor(rand() * (b - a + 1))
   const rows = []
-  let contactSeq = 1000, dealSeq = 5000, personSeq = 0
+  let contactSeq = 1000, dealSeq = 5000, personSeq = 0, touchSeq = 0
 
   // Programa de interés: el de la campaña o, si es genérica, uno de su nivel.
   const programFor = (campaign) => {
@@ -55,7 +55,15 @@ export function buildHubspot(facts, today) {
     const silent = center.centro === STORIES.silentCenter
     const cheap = campaign === STORIES.cheapLead
     const posgrado = p.program.nivel === 'posgrado'
-    const q = quality * (cheap ? 0.08 : 1)
+    // Toques de HubSpot (correo, WhatsApp, asesor, evento): no todos los leads reciben alguno. El efecto sobre
+    // postular es moderado y con ruido; la secuencia de WhatsApp ayuda a posgrado y casi no mueve a grado.
+    const touchPlan = []
+    if (rand() < 0.62) {
+      const pool = CRM_CAMPAIGNS.filter((c) => !c.nivel || c.nivel === p.program.nivel)
+      for (const c of pool) if (rand() < (c.channel === 'evento' ? 0.12 : c.channel === 'asesor' ? 0.35 : 0.5)) touchPlan.push(c)
+    }
+    const boost = touchPlan.reduce((m, c) => m * (c.channel === 'whatsapp' ? (posgrado ? 1.35 : 1.04) : c.channel === 'evento' ? 1.15 : 1.03), 1) * (0.9 + rand() * 0.2)
+    const q = quality * (cheap ? 0.08 : 1) * Math.min(boost, 1.5)
     const close = periodFor(date).cierre
     const until = close < today ? close : today
     const reached = (d) => (d <= until ? d : null)
@@ -66,6 +74,7 @@ export function buildHubspot(facts, today) {
     const admittedOn = appliedOn && rand() < 0.82 ? reached(addDays(appliedOn, between(2, 10))) : null
     const enrolledOn = admittedOn && !cheap && rand() < 0.68 ? reached(addDays(admittedOn, between(1, 20))) : null
     const lost = !appliedOn && rand() < (contactedOn ? 0.18 : 0.05)
+    const advisor = ADVISORS[(center.centro.length + personSeq) % ADVISORS.length]
 
     const lifecycle = enrolledOn ? 'customer' : appliedOn ? 'opportunity' : qualifiedOn ? 'marketingqualifiedlead' : 'lead'
     const dates = { lead: date, marketingqualifiedlead: qualifiedOn, opportunity: appliedOn, customer: enrolledOn }
@@ -74,8 +83,15 @@ export function buildHubspot(facts, today) {
       hs_lead_status: lost ? 'UNQUALIFIED' : contactedOn ? 'CONNECTED' : rand() < 0.4 ? 'ATTEMPTED_TO_CONTACT' : 'NEW',
       ...Object.fromEntries(Object.entries(dates).filter(([, d]) => d).map(([stage, d]) => [`hs_lifecyclestage_${stage}_date`, d])),
       ...(contactedOn ? { bi_primer_contacto_date: contactedOn } : {}),
+      bi_asesor: advisor, bi_formulario: FORMS[personSeq % FORMS.length], ...(lost ? { bi_motivo_perdida: LOSS_REASONS[Math.floor(rand() * LOSS_REASONS.length)] } : {}),
       ...ids,
     })
+    for (const c of touchPlan) {
+      const on = addDays(date, between(1, 25))
+      if (on > until) continue
+      const delivered = c.channel === 'evento' || c.channel === 'asesor' || rand() < 0.96
+      rows.push({ objectType: 'touches', id: `t${++touchSeq}`, properties: { hs_object_id: `t${touchSeq}`, contact_id: first.id, campaign_id: c.id, date: on, createdate: `${on}T12:00:00Z`, delivered: Number(delivered), opened: Number(delivered && rand() < (c.channel === 'whatsapp' ? 0.82 : 0.38)), replied: Number(delivered && rand() < (c.channel === 'whatsapp' ? 0.3 : c.channel === 'asesor' ? 0.6 : 0.05)) } })
+    }
 
     const deal = (program, stage, extra = {}) => {
       const id = String(++dealSeq)

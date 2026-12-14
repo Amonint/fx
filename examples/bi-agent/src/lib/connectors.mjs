@@ -81,6 +81,8 @@ export async function assertContract(connector, { since, until }) {
   } while (cursor)
   const keys = new Set()
   for (const row of rows) {
+    // Los toques de campañas de HubSpot (correo, WhatsApp, eventos) viajan junto a contactos y negocios.
+    if (id === 'hubspot' && row.objectType === 'touches') { keys.add(`touches|${row.id}`); continue }
     for (const [path, type] of Object.entries(SHAPES[id])) if (typeof at(row, path) !== type) fail(`falta «${path}» (${type})`)
     if (id === 'hubspot') {
       if (!['contacts', 'deals'].includes(row.objectType)) fail('objectType debe ser contacts o deals')

@@ -1,0 +1,56 @@
+// Fase 3: HubSpot completo: campañas del CRM, toques, motivos de pérdida, asesor y mapeo de todas las campañas.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const dir = mkdtempSync(join(tmpdir(), 'bi-f3-'))
+process.env.BI_APP_DB = ':memory:'
+process.env.BI_SQLITE_PATH = join(dir, 'bi.sqlite')
+const { seedDatabase, openDatabase } = await import('../src/lib/database.mjs')
+const { crmCampaigns, crmCampaignOrigins } = await import('../src/lib/crmCampaigns.mjs')
+const { leadDetail } = await import('../src/lib/drilldown.mjs')
+seedDatabase(process.env.BI_SQLITE_PATH)
+test.after(() => rmSync(dir, { recursive: true, force: true }))
+const all = (sql, p = {}) => { const db = openDatabase(); try { return db.prepare(sql).all(p) } finally { db.close() } }
+
+test('ninguna campaña de la pauta queda sin mapear', () => {
+  assert.equal(all("SELECT * FROM dim_campaign WHERE mapping_source = 'sin mapeo' OR nivel IS NULL").length, 0)
+})
+
+test('toques: ninguno antes del ingreso del lead, y hay personas sin ninguno', () => {
+  assert.equal(all('SELECT COUNT(*) AS n FROM crm_touches t JOIN crm_leads l ON l.id = t.person_id WHERE t.date < l.date')[0].n, 0)
+  const without = all('SELECT COUNT(*) AS n FROM crm_leads WHERE id NOT IN (SELECT person_id FROM crm_touches)')[0].n
+  assert.ok(without > 0)
+})
+
+test('campañas del CRM: destinatarios, comparación y fuentes sin pauta', () => {
+  const r = crmCampaigns({ periodo: 'last_90d' })
+  assert.equal(r.campaigns.length, 7)
+  assert.ok(r.campaigns.every((c) => c.recipients > 0 && c.delivered <= c.recipients * 3))
+  assert.ok(r.withoutPaid.length > 0 && r.warning.includes('HubSpot'))
+  const wa = r.campaigns.find((c) => c.id === 'crm-wa-posgrado')
+  assert.ok(wa.advanced.appliedRate > wa.notReceived.appliedRate, 'WhatsApp de posgrado acelera la postulación')
+})
+
+test('cruce inverso: de una campaña del CRM a los anuncios de origen, sin datos personales', () => {
+  const o = crmCampaignOrigins('crm-wa-posgrado', { periodo: 'last_90d' })
+  assert.ok(o.origins.length > 0 && o.origins.some((x) => x.ad))
+  assert.equal(crmCampaignOrigins('no-existe'), null)
+  assert.doesNotMatch(JSON.stringify(o), /@|persona\d/)
+})
+
+test('la ficha del lead trae asesor, formulario, toques y motivo de pérdida sin datos personales', () => {
+  const lost = all("SELECT id FROM crm_leads WHERE estado = 'descartado' LIMIT 1")[0]
+  const d = leadDetail(`L-${String(lost.id).padStart(5, '0')}`)
+  assert.ok(d.advisor && d.form && d.lossReason && Array.isArray(d.touches))
+  assert.doesNotMatch(JSON.stringify(d), /@|correo\.example|prueba/)
+})
+
+test('Google tiene dos cuentas; TikTok, LinkedIn y X una, con nombres de universidad genéricos', () => {
+  const n = (network) => all('SELECT COUNT(DISTINCT account_name) AS n FROM pauta_diaria WHERE network = :network', { network })[0].n
+  assert.equal(n('google'), 2)
+  for (const net of ['tiktok', 'linkedin', 'x']) assert.equal(n(net), 1, net)
+  assert.equal(all("SELECT COUNT(*) AS n FROM pauta_diaria WHERE account_name LIKE '%Northwind%' OR account_name LIKE '%Demo Tech%' OR account_name LIKE '%Mock Advertiser%'")[0].n, 0)
+})

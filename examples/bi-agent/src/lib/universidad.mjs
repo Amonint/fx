@@ -76,3 +76,17 @@ export const STORIES = {
   trackingOutage: { campaign: 'MKT MEL 2027-1 BUSQUEDA MAESTRIA EDUCACION', days: 6, factor: 0.04 }, // clics estables, casi sin leads
   silentCenter: 'Centro Guayaquil', // no contacta a sus leads
 }
+
+// Campañas de HubSpot (correo, WhatsApp, eventos, asesores): no tienen gasto en redes. Datos de demostración.
+export const CRM_CAMPAIGNS = [
+  { id: 'crm-correo-bienvenida', name: 'Correo de bienvenida', channel: 'correo', type: 'nutrición', nivel: null },
+  { id: 'crm-correo-becas', name: 'Correo de becas y financiamiento', channel: 'correo', type: 'nutrición', nivel: 'grado' },
+  { id: 'crm-wa-posgrado', name: 'Secuencia de WhatsApp para posgrado', channel: 'whatsapp', type: 'secuencia', nivel: 'posgrado' },
+  { id: 'crm-wa-grado', name: 'Secuencia de WhatsApp para grado', channel: 'whatsapp', type: 'secuencia', nivel: 'grado' },
+  { id: 'crm-asesor-seguimiento', name: 'Seguimiento de asesor', channel: 'asesor', type: 'seguimiento', nivel: null },
+  { id: 'crm-webinar-posgrado', name: 'Webinar de posgrados', channel: 'evento', type: 'evento', nivel: 'posgrado' },
+  { id: 'crm-feria-presencial', name: 'Feria presencial de carreras', channel: 'evento', type: 'evento', nivel: 'grado' },
+]
+export const ADVISORS = ['Carolina Mena', 'Diego Paredes', 'Lucía Andrade', 'Marcelo Vera', 'Sofía Cedeño', 'Patricio Naranjo']
+export const LOSS_REASONS = ['No contesta', 'Eligió otra universidad', 'Motivo económico', 'Horario incompatible', 'Programa no ofrecido']
+export const FORMS = ['Formulario de la página de destino', 'Formulario instantáneo de la red', 'Formulario de beca']

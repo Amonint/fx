@@ -4,7 +4,7 @@ import { NORMALIZE } from './connectors.mjs'
 import { addDays, daysBetween } from './today.mjs'
 import {
   ATTRIBUTION_WINDOW_DAYS, CAMPAIGN_MAP, CENTERS, CONTACTED_STATUS, INVALID_EMAIL, MATURITY_DAYS, PIPELINE, PROGRAMS,
-  QUALIFIED_LIFECYCLE, STAGE_OF, periodFor,
+  CRM_CAMPAIGNS, QUALIFIED_LIFECYCLE, STAGE_OF, periodFor,
 } from './universidad.mjs'
 
 export const UNATTRIBUTED = 'Sin atribución'
@@ -60,12 +60,15 @@ export function resolvePeople(rows, match, today) {
   const valid = rows.filter((r) => r.objectType === 'contacts' && !INVALID_EMAIL.test(r.properties.email ?? ''))
   const deals = rows.filter((r) => r.objectType === 'deals' && r.properties.pipeline === PIPELINE)
   const dealsOf = Map.groupBy(deals.flatMap((d) => (d.associations?.contacts ?? []).map((id) => ({ id, d }))), (e) => e.id)
+  const touchRows = rows.filter((r) => r.objectType === 'touches')
+  const personOf = new Map()
   const aliases = valid.flatMap((c) => String(c.properties.hs_merged_object_ids ?? '').split(';').filter(Boolean).map((old) => [old, c.id]))
 
   const people = [], funnel = []
   const groups = dedupePeople(valid).map((contacts) => contacts.sort((a, b) => a.properties.createdate.localeCompare(b.properties.createdate) || a.id.localeCompare(b.id)))
   groups.forEach((contacts, index) => {
     const person_id = index + 1
+    for (const c of contacts) personOf.set(c.id, person_id)
     const date = day(contacts[0].properties.createdate)
     const own = contacts.flatMap((c) => dealsOf.get(c.id)?.map((e) => e.d) ?? [])
     const applied = earliest(own.map((d) => day(d.properties.bi_postulacion_date)))
@@ -113,6 +116,9 @@ export function resolvePeople(rows, match, today) {
     const programa = programs[0]?.properties.bi_programa ?? p.bi_programa_interes
     const shared = {
       person_id, date, periodo: periodFor(date).periodo, ...attribution, ...place,
+      original_source: contacts.map((c) => c.properties.hs_analytics_source).find(Boolean) ?? 'UNKNOWN', advisor: contacts.map((c) => c.properties.bi_asesor).find(Boolean) ?? null,
+      form: contacts.map((c) => c.properties.bi_formulario).find(Boolean) ?? null,
+      loss_reason: stages.some((s) => s.lost) ? (contacts.map((c) => c.properties.bi_motivo_perdida).find(Boolean) ?? 'Sin motivo registrado') : null,
       mature: Number(daysBetween(date, today) >= MATURITY_DAYS),
     }
     people.push({
@@ -128,7 +134,8 @@ export function resolvePeople(rows, match, today) {
       })
     }
   })
-  return { people, funnel, aliases }
+  const touches = touchRows.filter((t) => personOf.has(t.properties.contact_id)).map((t) => ({ person_id: personOf.get(t.properties.contact_id), ...t.properties }))
+  return { people, funnel, aliases, touches }
 }
 
 const insert = (db, table, rows, columns) => {
@@ -137,7 +144,7 @@ const insert = (db, table, rows, columns) => {
 }
 
 const PAUTA = ['date', 'network', 'account_name', 'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'spend', 'impressions', 'clicks', 'leads', 'objective', 'reach']
-const PERSON = ['id', 'date', 'periodo', 'network', 'campaign_name', 'campaign_id', 'ad_id', 'match_method', 'first_campaign_name', 'zona', 'ciudad', 'centro', 'carrera', 'nivel', 'estado', 'contacted', 'qualified', 'applied', 'admitted', 'enrolled', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'first_contact_days', 'mature']
+const PERSON = ['id', 'date', 'periodo', 'network', 'campaign_name', 'campaign_id', 'ad_id', 'match_method', 'first_campaign_name', 'zona', 'ciudad', 'centro', 'carrera', 'nivel', 'estado', 'contacted', 'qualified', 'applied', 'admitted', 'enrolled', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'first_contact_days', 'mature', 'original_source', 'advisor', 'form', 'loss_reason']
 const FUNNEL = ['person_id', 'deal_id', 'periodo', 'network', 'campaign_id', 'campaign_name', 'ad_id', 'match_method', 'zona', 'ciudad', 'centro', 'carrera', 'modalidad', 'lead_date', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'mature']
 
 // Crea y llena el modelo. `ads`: {red: filas de la fuente}; Meta va aparte en meta_ad_insights (ya cargada).
@@ -148,7 +155,9 @@ export function loadModel(db, { ads, hubspot, today }) {
     CREATE VIEW pauta_diaria AS
       SELECT date, 'meta' AS network, account_id AS account_name, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, leads, NULL AS objective, reach FROM meta_ad_insights
       UNION ALL SELECT * FROM pauta_redes;
-    CREATE TABLE crm_leads (id INTEGER PRIMARY KEY, date TEXT NOT NULL, periodo TEXT NOT NULL, network TEXT, campaign_name TEXT NOT NULL, campaign_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, first_campaign_name TEXT, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, nivel TEXT, estado TEXT NOT NULL, contacted INTEGER NOT NULL, qualified INTEGER NOT NULL, applied INTEGER NOT NULL, admitted INTEGER NOT NULL, enrolled INTEGER NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, first_contact_days INTEGER, mature INTEGER NOT NULL);
+    CREATE TABLE crm_leads (id INTEGER PRIMARY KEY, date TEXT NOT NULL, periodo TEXT NOT NULL, network TEXT, campaign_name TEXT NOT NULL, campaign_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, first_campaign_name TEXT, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, nivel TEXT, estado TEXT NOT NULL, contacted INTEGER NOT NULL, qualified INTEGER NOT NULL, applied INTEGER NOT NULL, admitted INTEGER NOT NULL, enrolled INTEGER NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, first_contact_days INTEGER, mature INTEGER NOT NULL, original_source TEXT, advisor TEXT, form TEXT, loss_reason TEXT);
+    CREATE TABLE crm_campaigns (campaign_id TEXT PRIMARY KEY, name TEXT NOT NULL, channel TEXT NOT NULL, type TEXT NOT NULL, nivel TEXT);
+    CREATE TABLE crm_touches (person_id INTEGER NOT NULL, campaign_id TEXT NOT NULL, date TEXT NOT NULL, delivered INTEGER NOT NULL, opened INTEGER NOT NULL, replied INTEGER NOT NULL);
     CREATE TABLE fact_embudo (person_id INTEGER NOT NULL, deal_id TEXT PRIMARY KEY, periodo TEXT NOT NULL, network TEXT, campaign_id TEXT, campaign_name TEXT NOT NULL, ad_id TEXT, match_method TEXT NOT NULL, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, modalidad TEXT, lead_date TEXT NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, mature INTEGER NOT NULL);
     CREATE TABLE dim_campaign (network TEXT NOT NULL, account_name TEXT NOT NULL, campaign_id TEXT NOT NULL, campaign_name_raw TEXT NOT NULL, periodo TEXT, nivel TEXT, modalidad TEXT, programa TEXT NOT NULL, facultad TEXT, geo TEXT, objetivo TEXT, rol TEXT, mapping_source TEXT NOT NULL, valid_from TEXT, valid_to TEXT, owner TEXT, PRIMARY KEY (network, account_name, campaign_id));
     CREATE TABLE dim_programa (programa_id TEXT PRIMARY KEY, programa TEXT NOT NULL, nivel TEXT NOT NULL, modalidad TEXT NOT NULL, facultad TEXT NOT NULL);
@@ -160,20 +169,24 @@ export function loadModel(db, { ads, hubspot, today }) {
   const facts = Object.entries(ads).flatMap(([id, rows]) => (id === 'meta' ? [] : rows.map(NORMALIZE[id])))
   insert(db, 'pauta_redes', facts, PAUTA)
   const all = db.prepare('SELECT date, network, account_name, campaign_id, campaign_name, ad_id, SUM(leads) AS leads FROM pauta_diaria GROUP BY date, network, ad_id').all()
-  const { people, funnel, aliases } = resolvePeople(hubspot, adIndex(all), today)
+  const { people, funnel, aliases, touches } = resolvePeople(hubspot, adIndex(all), today)
   insert(db, 'crm_leads', people.map((p) => ({ id: p.person_id, ...p })), PERSON)
   insert(db, 'fact_embudo', funnel, FUNNEL)
+  insert(db, 'crm_campaigns', CRM_CAMPAIGNS.map((c) => ({ campaign_id: c.id, ...c })), ['campaign_id', 'name', 'channel', 'type', 'nivel'])
+  insert(db, 'crm_touches', touches, ['person_id', 'campaign_id', 'date', 'delivered', 'opened', 'replied'])
   insert(db, 'contact_id_alias', aliases.map(([old_id, contact_id]) => ({ old_id, contact_id })), ['old_id', 'contact_id'])
 
   const campaigns = new Map(all.map((f) => [`${f.network}|${f.account_name}|${f.campaign_id}`, f]))
   insert(db, 'dim_campaign', [...campaigns.values()].map((c) => {
-    const map = CAMPAIGN_MAP[c.campaign_name]
+    const declared = CAMPAIGN_MAP[c.campaign_name]
+    // Toda campaña queda mapeada: la que no está en el mapa manual se infiere del nombre y se marca para revisión.
+    const map = declared ?? { nivel: /POSGRADO|MAESTR|EDUCACION CONTINUA|MBA/i.test(c.campaign_name) ? 'posgrado' : 'grado', programa: null, objetivo: null, rol: null, geo: 'nacional' }
     const program = PROGRAMS.find((p) => p.id === map?.programa)
     return {
       network: c.network, account_name: c.account_name, campaign_id: c.campaign_id, campaign_name_raw: c.campaign_name,
       periodo: /\b(\d{4}-\d)\b/.exec(c.campaign_name)?.[1] ?? null, nivel: map?.nivel ?? null, modalidad: program?.modalidad ?? null,
       programa: program?.programa ?? 'Marca o genérica', facultad: program?.facultad ?? null, geo: map?.geo ?? null, objetivo: map?.objetivo ?? null,
-      rol: map?.rol ?? null, mapping_source: map ? 'manual' : 'sin mapeo', valid_from: null, valid_to: null, owner: map ? 'Marketing (demo)' : null,
+      rol: map?.rol ?? null, mapping_source: declared ? 'manual' : 'inferido del nombre', valid_from: null, valid_to: null, owner: declared ? 'Marketing (demo)' : null,
     }
   }), ['network', 'account_name', 'campaign_id', 'campaign_name_raw', 'periodo', 'nivel', 'modalidad', 'programa', 'facultad', 'geo', 'objetivo', 'rol', 'mapping_source', 'valid_from', 'valid_to', 'owner'])
   insert(db, 'dim_programa', PROGRAMS.map((p) => ({ programa_id: p.id, ...p })), ['programa_id', 'programa', 'nivel', 'modalidad', 'facultad'])

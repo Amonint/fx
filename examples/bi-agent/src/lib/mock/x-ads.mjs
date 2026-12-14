@@ -93,7 +93,7 @@ export function buildXWorld(seed = X_DEFAULT_SEED) {
   const INDUSTRIES = ['RETAIL', 'TECHNOLOGY', 'TRAVEL', 'MEDIA']
   const acctDefs = [
     { name: 'Demo Retail MX', tz: 'America/Mexico_City', cur: 'MXN', deleted: false },
-    { name: 'Demo Tech US', tz: 'America/Los_Angeles', cur: 'USD', deleted: false },
+    { name: 'Universidad Andina Demo · X', tz: 'America/Los_Angeles', cur: 'USD', deleted: false },
     { name: 'Demo Travel ES', tz: 'Europe/Madrid', cur: 'EUR', deleted: false },
     { name: 'Demo Archived', tz: 'America/New_York', cur: 'USD', deleted: true },
   ]

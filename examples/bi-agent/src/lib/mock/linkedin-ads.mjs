@@ -207,12 +207,12 @@ function listParam(raw) {
 // Generador determinista del dataset
 // ---------------------------------------------------------------------------------------------
 const ACCOUNT_SPECS = [
-  { id: 508100101, name: 'Northwind Demo Ads', currency: 'USD', status: 'ACTIVE', ref: 70010001, groups: 3 },
+  { id: 508100101, name: 'Universidad Andina Demo · LinkedIn', currency: 'USD', status: 'ACTIVE', ref: 70010001, groups: 3 },
   { id: 508100202, name: 'Contoso Demo Ads', currency: 'EUR', status: 'ACTIVE', ref: 70010002, groups: 3 },
   { id: 508100303, name: 'Fabrikam Demo Draft', currency: 'USD', status: 'DRAFT', ref: 70010003, groups: 1 },
 ]
 const OBJECTIVES = ['BRAND_AWARENESS', 'ENGAGEMENT', 'LEAD_GENERATION', 'WEBSITE_CONVERSIONS', 'WEBSITE_VISITS', 'VIDEO_VIEWS']
-const GROUP_NAMES = ['Always-on Demand Gen', 'Q4 Product Launch', 'ABM Enterprise Pilot']
+const GROUP_NAMES = ['Posgrados: profesionales en activo', 'Educación continua: empresas', 'Maestrías: perfil directivo']
 const CAMPAIGN_NAMES = ['MAESTRIAS', 'EDUCACION CONTINUA', 'RETARGETING', 'WEBINAR', 'VIDEO MARCA', 'CASOS DE EXITO', 'EJECUTIVOS'].map((tema) => `MKT MEL 2026-1 ${tema}`)
 const PAUSE_GROUP_DAY = dn(2026, 10, 15)
 const PAUSE_CAMPAIGN_DAY = dn(2026, 10, 20)

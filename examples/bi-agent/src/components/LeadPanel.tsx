@@ -16,6 +16,7 @@ export default function LeadPanel({ id, onClose }: { id: string; onClose: () => 
       {l && <>
         <dl className="grid grid-cols-2 gap-3 text-sm">
           {[['Ingreso', shortDate(l.date)], ['Etapa', l.stage], ['Días en la etapa', String(l.daysInStage)], ['Primer contacto', l.firstContactDays == null ? 'sin contacto' : `${l.firstContactDays} d`],
+            ['Asesor', l.advisor ?? 'sin asignar'], ['Formulario', l.form ?? '—'], ...(l.lossReason ? [['Motivo de pérdida', l.lossReason]] : []),
             ['Programa', l.program ?? '—'], ['Nivel', l.level ?? '—'], ['Centro', l.center ?? '—'], ['Ciudad', l.city ?? '—']]
             .map(([k, v]) => <div key={k}><dt className="text-muted-foreground text-xs">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
@@ -32,6 +33,12 @@ export default function LeadPanel({ id, onClose }: { id: string; onClose: () => 
         <div>
           <h3 className="mb-1 text-sm font-medium">Historial de etapas</h3>
           <ol className="space-y-1 text-sm">{l.timeline.map((t) => <li key={t.stage} className="flex justify-between gap-2"><span>{t.stage}</span><span className="text-muted-foreground tabular-nums">{shortDate(t.date)}</span></li>)}</ol>
+        </div>
+        <div>
+          <h3 className="mb-1 text-sm font-medium">Toques de HubSpot</h3>
+          {l.touches.length ? <ol className="space-y-1 text-sm">{l.touches.map((t) => (
+            <li key={t.name + t.date} className="flex justify-between gap-2"><span>{t.name}<span className="text-muted-foreground text-xs"> · {t.replied ? 'respondió' : t.opened ? 'abrió' : t.delivered ? 'entregado' : 'no entregado'}</span></span><span className="text-muted-foreground tabular-nums">{shortDate(t.date)}</span></li>
+          ))}</ol> : <p className="text-muted-foreground text-xs">Sin toques registrados en HubSpot (el WhatsApp o asesor fuera de HubSpot no se ve).</p>}
         </div>
         {!l.mature && <p className="text-muted-foreground text-xs">Ingresó hace menos de 45 días: todavía puede avanzar de etapa.</p>}
       </>}

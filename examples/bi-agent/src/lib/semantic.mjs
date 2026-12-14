@@ -69,7 +69,7 @@ export const CATALOG = [
     measure('applied', '1 if an application was submitted.', 'postulantes,inscritos'), measure('admitted', '1 if admitted.', 'admitidos'), measure('enrolled', '1 if enrolled (closedwon).', 'matriculados,matrículas'),
     dim('contacted_date', 'Day of first contact.', 'fecha de contacto', 'date'), dim('qualified_date', 'Day the lead was qualified.', 'fecha de calificación', 'date'),
     dim('applied_date', 'Day the application was submitted.', 'fecha de postulación', 'date'), dim('admitted_date', 'Admission day.', 'fecha de admisión', 'date'),
-    dim('enrolled_date', 'Enrollment day.', 'fecha de matrícula', 'date'), measure('first_contact_days', 'Days from lead to first contact; NULL if never contacted.', 'días al primer contacto'),
+    dim('enrolled_date', 'Enrollment day.', 'fecha de matrícula', 'date'), dim('original_source', 'HubSpot original source: PAID_SOCIAL, PAID_SEARCH, ORGANIC_SEARCH, EMAIL_MARKETING, REFERRALS, OFFLINE, DIRECT_TRAFFIC, OTHER_CAMPAIGNS or UNKNOWN.', 'fuente original'), dim('advisor', 'Assigned advisor (HubSpot owner).', 'asesor'), dim('form', 'Capture form.', 'formulario'), dim('loss_reason', 'Loss reason when the person was lost.', 'motivo de pérdida'), measure('first_contact_days', 'Days from lead to first contact; NULL if never contacted.', 'días al primer contacto'),
     measure('mature', '1 if the lead is old enough to have enrolled (cohort maturity).', 'madurez,maduro'),
   ]],
   ['fact_embudo', 'One row per person and program (postulaciones). Use it only for questions by program: its totals do not equal people totals.', 'crm', [
@@ -98,7 +98,13 @@ export const CATALOG = [
   ['dim_campaign', 'Mapeo de campañas CRM y anuncios: nivel, programa, objetivo y rol de cada campaña.', 'pauta', [
     dim('network', 'Ad network.', 'red'), dim('account_name', 'Ad account.', 'cuenta'), dim('campaign_id', 'Campaign id.'), dim('campaign_name_raw', 'Campaign name as in the ad network.', 'campaña'),
     dim('periodo', 'Period written in the name.'), dim('nivel', 'grado or posgrado.'), dim('modalidad', 'Modality.'), dim('programa', 'Program, or "Marca o genérica".', 'programa'), dim('facultad', 'Faculty.', 'facultad'),
-    dim('geo', 'Center or nacional.'), dim('objetivo', 'Objective.'), dim('rol', 'Role in the funnel.'), dim('mapping_source', 'manual or sin mapeo.', 'mapeo'), dim('owner', 'Responsible team.'),
+    dim('geo', 'Center or nacional.'), dim('objetivo', 'Objective.'), dim('rol', 'Role in the funnel.'), dim('mapping_source', 'manual, or "inferido del nombre" (level guessed from the campaign name; review it).', 'mapeo'), dim('owner', 'Responsible team.'),
+  ]],
+  ['crm_campaigns', 'HubSpot campaigns without ad spend: email, WhatsApp, advisor follow-up and events.', 'crm', [
+    dim('campaign_id', 'CRM campaign id.'), dim('name', 'CRM campaign name.', 'campaña CRM'), dim('channel', 'correo, whatsapp, asesor or evento.', 'canal'), dim('type', 'nutrición, secuencia, seguimiento or evento.', 'tipo'), dim('nivel', 'grado, posgrado or NULL for both.'),
+  ]],
+  ['crm_touches', 'One row per person reached by a CRM campaign. Only touches registered in HubSpot: WhatsApp or advisor contact outside HubSpot is not seen. Join person_id to crm_leads.id.', 'crm', [
+    dim('person_id', 'crm_leads.id.', 'persona', 'number'), dim('campaign_id', 'crm_campaigns.campaign_id.'), dim('date', 'Touch day.', 'fecha', 'date'), measure('delivered', '1 if delivered.', 'entregado'), measure('opened', '1 if opened or read.', 'abierto'), measure('replied', '1 if the person replied.', 'respondió'),
   ]],
   ['dim_programa', 'Catalog of programs.', 'crm', [dim('programa_id', 'Program id.'), dim('programa', 'Program.', 'carrera'), dim('nivel', 'grado or posgrado.'), dim('modalidad', 'Modality.'), dim('facultad', 'Faculty.')]],
   ['dim_centro', 'Support centers with city and zone.', 'crm', [dim('centro', 'Center.'), dim('ciudad', 'City.'), dim('zona', 'Zone.', '', 'number')]],

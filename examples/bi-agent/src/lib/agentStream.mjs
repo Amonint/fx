@@ -74,7 +74,7 @@ function tableSources(table) {
   if (table === 'pauta_crm') return [...ADS, 'crm']
   if (table === 'pauta_redes') return ADS.slice(1)
   if (table === 'ritmo_cierre') return [...ADS, 'crm']
-  if (table === 'crm_leads' || table === 'fact_embudo') return ['crm']
+  if (table === 'crm_leads' || table === 'fact_embudo' || table === 'crm_touches' || table === 'crm_campaigns') return ['crm']
   if (table === 'dim_campaign') return ADS
   if (META_TABLES.includes(table) || table.startsWith('meta_')) return ['meta']
   return table.startsWith('instagram_') ? ['instagram'] : []
