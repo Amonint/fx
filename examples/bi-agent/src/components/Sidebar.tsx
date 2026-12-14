@@ -1,9 +1,9 @@
-import { BarChart3, Database, GraduationCap, LayoutDashboard, Megaphone, Settings, Sparkles, type LucideIcon } from 'lucide-react'
+import { BarChart3, Database, LayoutDashboard, Megaphone, Settings, Sparkles, type LucideIcon } from 'lucide-react'
 import { useUser } from './session'
 import { AREAS, type AreaId } from '@/lib/model.mjs'
 import { cn } from '@/lib/utils'
 
-export const AREA_ICONS: Record<AreaId, LucideIcon> = { panel: LayoutDashboard, campanas: Megaphone, admisiones: GraduationCap, asistente: Sparkles, datos: Database, ajustes: Settings }
+export const AREA_ICONS: Record<AreaId, LucideIcon> = { panel: LayoutDashboard, campanas: Megaphone, asistente: Sparkles, datos: Database, ajustes: Settings }
 // El viewer no puede ver el estado de la sincronización: su entrada a Datos es el cruce.
 export const areaHref = (id: AreaId, viewer: boolean) => (id === 'datos' && viewer ? '#/datos/cruce' : `#/${id}`)
 

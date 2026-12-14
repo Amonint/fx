@@ -149,6 +149,48 @@ export function maturityOf(period, totalsFor, now = new Date()) {
   return { days: MATURITY_DAYS, cutoff, provisional: period.until > cutoff, range, totals: range ? totalsFor(range) : null }
 }
 
+// Ritmo del periodo académico en curso: meta de matrículas y presupuesto contra lo real, semana a semana.
+// Matrículas de personas que ya se matricularon (por fecha de matrícula); el gasto, por fecha de pauta.
+function paceOf(now) {
+  const db = openDatabase()
+  try {
+    const today = ecuadorToday(now)
+    const p = db.prepare("SELECT * FROM dim_periodo WHERE apertura <= :t AND cierre >= :t").get({ t: today }) ?? db.prepare('SELECT * FROM dim_periodo ORDER BY cierre DESC LIMIT 1').get()
+    if (!p) return null
+    const through = p.cierre < today ? p.cierre : addDays(today, -1)
+    const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1
+    const total = days(p.apertura, p.cierre)
+    const spend = db.prepare('SELECT date, SUM(spend) AS v FROM pauta_diaria WHERE date BETWEEN :a AND :c GROUP BY date').all({ a: p.apertura, c: through })
+    const enr = db.prepare('SELECT enrolled_date AS date, COUNT(*) AS v FROM crm_leads WHERE enrolled_date BETWEEN :a AND :c GROUP BY enrolled_date').all({ a: p.apertura, c: through })
+    const weeks = []
+    let gasto = 0, mat = 0
+    for (let w = 0; ; w++) {
+      const start = addDays(p.apertura, w * 7), end = addDays(start, 6)
+      if (start > through) break
+      const upTo = end < through ? end : through
+      gasto += spend.filter((r) => r.date >= start && r.date <= upTo).reduce((t, r) => t + r.v, 0)
+      mat += enr.filter((r) => r.date >= start && r.date <= upTo).reduce((t, r) => t + r.v, 0)
+      const share = days(p.apertura, upTo) / total
+      weeks.push({ week: w + 1, until: upTo, spend: gasto, enrolled: mat, budgetToDate: p.presupuesto * share, goalToDate: p.meta_matriculas * share })
+    }
+    const last = weeks.at(-1) ?? { spend: 0, enrolled: 0, budgetToDate: 0, goalToDate: 0 }
+    return { periodo: p.periodo, apertura: p.apertura, cierre: p.cierre, through, goal: p.meta_matriculas, budget: p.presupuesto, spend: last.spend, enrolled: last.enrolled, budgetToDate: last.budgetToDate, goalToDate: last.goalToDate, weeks }
+  } finally {
+    db.close()
+  }
+}
+
+// Personas del periodo por nivel y programa, con su costo por lead calificado repartido solo si la campaña mapea el programa.
+function byLevelOf(period) {
+  const db = openDatabase()
+  try {
+    return db.prepare(`SELECT nivel, carrera AS programa, COUNT(*) AS leads, SUM(qualified) AS qualified, SUM(CASE WHEN mature = 1 THEN 1 ELSE 0 END) AS mature, SUM(CASE WHEN mature = 1 THEN enrolled ELSE 0 END) AS enrolledMature, SUM(enrolled) AS enrolled
+      FROM crm_leads WHERE date BETWEEN :since AND :until AND nivel IS NOT NULL GROUP BY nivel, carrera ORDER BY enrolled DESC, leads DESC`).all({ since: period.since, until: period.until }).map((r) => ({ ...r }))
+  } finally {
+    db.close()
+  }
+}
+
 export function overview({ periodo, since, until, red } = {}, now = new Date()) {
   const period = resolvePeriod(periodo, { since, until }, now)
   const previous = previousPeriod(period)
@@ -172,7 +214,7 @@ export function overview({ periodo, since, until, red } = {}, now = new Date()) 
       leadsWeak: stage('weak'), leadsUnattributed: stage('unattributed'),
       untraceable: untraceable({ since: period.since, until: period.until }, networks),
     },
-    byNetwork: byNetworkOf(campaigns),
+    byNetwork: byNetworkOf(campaigns), pace: paceOf(now), byLevel: byLevelOf(period),
     ...detail,
     // «Sin atribución» no es una campaña: son personas sin anuncio al que atribuirlas (offline, directo o sin identificadores).
     campaigns: detail.campaigns.filter((c) => c.name !== UNATTRIBUTED),

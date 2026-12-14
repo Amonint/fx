@@ -50,7 +50,7 @@ test('rutas: cinco áreas más Ajustes y las antiguas redirigen conservando la c
   const to = {
     '': '#/panel?periodo=academic', '#/inicio': '#/panel?periodo=academic', '#/informe': '#/panel/informe?periodo=academic', '#/alertas': '#/panel/alertas?periodo=academic',
     '#/reportes/meta': '#/campanas?red=meta&periodo=last_90d', '#/reportes/whatsapp': '#/campanas?periodo=last_90d', '#/comparativa': '#/campanas?periodo=last_90d',
-    '#/crm': '#/admisiones', '#/agente': '#/asistente', '#/conexiones/wa-oderbiz': '#/datos/fuentes', '#/sincronizacion': '#/datos/fuentes',
+    '#/crm': '#/campanas/embudo?periodo=last_90d', '#/agente': '#/asistente', '#/conexiones/wa-oderbiz': '#/datos/fuentes', '#/sincronizacion': '#/datos/fuentes',
     '#/exportar': '#/datos/exportar', '#/integraciones': '#/datos/exportar/integraciones', '#/envios/nuevo': '#/datos/envios/nuevo',
     '#/configuracion/apariencia': '#/ajustes/apariencia', '#/configuracion/conexiones': '#/datos/fuentes',
     '#/agente-config/reglas': '#/ajustes/agente/reglas', '#/memorias': '#/ajustes/memorias', '#/usuarios': '#/ajustes/usuarios',
@@ -58,7 +58,7 @@ test('rutas: cinco áreas más Ajustes y las antiguas redirigen conservando la c
   }
   for (const [from, expected] of Object.entries(to)) assert.equal(canonicalHash(from), expected, from)
   // El periodo sigue en la URL aunque el enlace no lo traiga; si lo trae, manda el enlace.
-  assert.equal(canonicalHash('#/crm', { periodo: 'last_7d' }), '#/admisiones?periodo=last_7d')
+  assert.equal(canonicalHash('#/crm', { periodo: 'last_7d' }), '#/campanas/embudo?periodo=last_7d')
   assert.equal(canonicalHash('#/reportes/x?periodo=last_90d', { periodo: 'last_7d' }), '#/campanas?periodo=last_90d&red=x')
   assert.deepEqual(parseHash('#/datos/envios/nuevo?periodo=custom&since=2026-01-01&until=2026-01-31'),
     { area: 'datos', section: 'envios', sub: 'nuevo', query: { periodo: 'custom', since: '2026-01-01', until: '2026-01-31' } })

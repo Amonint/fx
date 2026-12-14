@@ -28,7 +28,7 @@ test('ningún mock hereda jerarquía o campos de otra red', () => {
 })
 
 test('cinco áreas más Ajustes; Historial y Plantillas ya no existen', () => {
-  assert.deepEqual(AREAS.map((area) => area.id), ['panel', 'campanas', 'admisiones', 'asistente', 'datos', 'ajustes'])
+  assert.deepEqual(AREAS.map((area) => area.id), ['panel', 'campanas', 'asistente', 'datos', 'ajustes'])
   assert.doesNotMatch(read('src/lib/model.mjs'), /historial|plantillas/)
   for (const f of ['HistoryView', 'TemplatesView', 'ComingSoon', 'AccountsView']) assert.ok(!existsSync(`src/components/${f}.tsx`))
 })

@@ -19,7 +19,7 @@ type Data = {
 const DIMENSIONS = [['zona', 'Zona'], ['ciudad', 'Ciudad'], ['carrera', 'Programa'], ['centro', 'Centro']] as const
 const STAGES = [['leads', 'Leads'], ['contacted', 'Contactados'], ['qualified', 'Calificados'], ['registered', 'Inscritos'], ['enrolled', 'Matriculados']] as const
 
-export default function AdmissionsView() {
+export default function EmbudoView() {
   const user = useUser()
   const { query } = useHashRoute()
   const [dimension, setDimension] = useState<(typeof DIMENSIONS)[number][0]>('zona')
@@ -31,7 +31,7 @@ export default function AdmissionsView() {
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-foreground text-2xl font-semibold tracking-tight">¿Dónde se caen los interesados?</h1>
+        <h2 className="text-foreground text-xl font-semibold tracking-tight">¿Dónde se caen los interesados?</h2>
         <p className="text-muted-foreground mt-1 text-sm">Leads del CRM que ingresaron {period ? `del ${dateRange(period)}` : 'en el periodo'}, según la etapa a la que llegaron.</p>
         {user?.role === 'viewer' && <p className="text-muted-foreground mt-1 text-sm">Ves solo las campañas de las redes y cuentas que tienes asignadas.</p>}
       </div>

@@ -1,6 +1,6 @@
 import type { Period, Range } from './period'
 
-export type AreaId = 'panel' | 'campanas' | 'admisiones' | 'asistente' | 'datos' | 'ajustes'
+export type AreaId = 'panel' | 'campanas' | 'asistente' | 'datos' | 'ajustes'
 export type Query = Record<string, string | undefined>
 export type Route = { area: AreaId; section?: string; sub?: string; query: Query }
 export const NETWORK_NAMES: Record<'meta' | 'google' | 'instagram' | 'tiktok' | 'linkedin' | 'x', string>
@@ -40,6 +40,10 @@ export type Overview = {
   }
   /** crmLeads y enrolled son null si ninguna campaña de la red cruza. */
   byNetwork: (Omit<Totals, 'crmLeads' | 'enrolled'> & { network: AdNetwork | 'varias'; name: string; spendMatched: number; crmLeads: number | null; enrolled: number | null; match: 'ambos' | 'solo_pauta' })[]
+  /** Periodo académico en curso: meta y presupuesto contra lo real por semana. */
+  pace: { periodo: string; apertura: string; cierre: string; through: string; goal: number; budget: number; spend: number; enrolled: number; budgetToDate: number; goalToDate: number
+    weeks: { week: number; until: string; spend: number; enrolled: number; budgetToDate: number; goalToDate: number }[] } | null
+  byLevel: { nivel: 'grado' | 'posgrado'; programa: string; leads: number; qualified: number; mature: number; enrolledMature: number; enrolled: number }[]
   campaigns: Campaign[]
   /** Personas sin anuncio al que atribuirlas; no es una campaña. */
   unattributed: { crmLeads: number; qualified: number; applicants: number; enrolled: number } | null

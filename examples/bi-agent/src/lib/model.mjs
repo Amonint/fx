@@ -4,14 +4,14 @@ import { DEFAULT_PERIOD } from './period.mjs'
 export const NETWORK_NAMES = { meta: 'Meta Ads', google: 'Google Ads', instagram: 'Instagram', tiktok: 'TikTok Ads', linkedin: 'LinkedIn Ads', x: 'X Ads' }
 
 export const AREAS = [
-  { id: 'panel', label: 'Panel' }, { id: 'campanas', label: 'Campañas' }, { id: 'admisiones', label: 'Admisiones' },
+  { id: 'panel', label: 'Panel' }, { id: 'campanas', label: 'Campañas' },
   { id: 'asistente', label: 'Asistente' }, { id: 'datos', label: 'Datos' }, { id: 'ajustes', label: 'Ajustes' },
 ]
 
 // Rutas anteriores a las cinco áreas: [área, sección, subsección]. Lo que sigue a la ruta antigua se conserva.
 const LEGACY = {
   inicio: ['panel'], informe: ['panel', 'informe'], alertas: ['panel', 'alertas'], comparativa: ['campanas'], reportes: ['campanas'],
-  crm: ['admisiones'], agente: ['asistente'], conexiones: ['datos', 'fuentes'], sincronizacion: ['datos', 'fuentes'],
+  crm: ['campanas', 'embudo'], admisiones: ['campanas', 'embudo'], agente: ['asistente'], conexiones: ['datos', 'fuentes'], sincronizacion: ['datos', 'fuentes'],
   exportar: ['datos', 'exportar'], integraciones: ['datos', 'exportar', 'integraciones'], envios: ['datos', 'envios'],
   configuracion: ['ajustes'], 'agente-config': ['ajustes', 'agente'], memorias: ['ajustes', 'memorias'], usuarios: ['ajustes', 'usuarios'],
 }

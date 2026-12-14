@@ -3,11 +3,11 @@ import { AREA_ICONS, areaHref, ProblemBadge } from './Sidebar'
 import { AREAS, type AreaId } from '@/lib/model.mjs'
 import { cn } from '@/lib/utils'
 
-// Barra inferior en móvil: las seis entradas caben sin menú desplegable. La altura (h-14) la usa index.css.
+// Barra inferior en móvil: las cinco entradas caben sin menú desplegable. La altura (h-14) la usa index.css.
 export default function MobileNav({ area, problems }: { area: AreaId; problems: number }) {
   const viewer = useUser()?.role === 'viewer'
   return (
-    <nav aria-label="Áreas" className="border-border bg-surface fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-6 border-t md:hidden">
+    <nav aria-label="Áreas" className="border-border bg-surface fixed inset-x-0 bottom-0 z-40 grid h-14 grid-cols-5 border-t md:hidden">
       {AREAS.map(({ id, label }) => {
         const Icon = AREA_ICONS[id]
         return (

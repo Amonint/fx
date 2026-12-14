@@ -1,4 +1,3 @@
-import AdmissionsView from './AdmissionsView'
 import AssistantView from './AssistantView'
 import CampaignsView from './CampaignsView'
 import DataView from './DataView'
@@ -23,7 +22,7 @@ export default function AppShell() {
   const problems = sources.filter(hasProblem).length
   const red = NETWORK_NAMES[route.query.red as keyof typeof NETWORK_NAMES]
   // La red viaja entre áreas, pero estas muestran el total: se dice en pantalla.
-  const unfiltered = route.area === 'panel' || route.area === 'admisiones' || (route.area === 'datos' && route.section === 'cruce')
+  const unfiltered = route.area === 'panel' || (route.area === 'datos' && route.section === 'cruce')
 
   return (
     <div className="bg-app-bg flex min-h-screen">
@@ -36,7 +35,6 @@ export default function AppShell() {
             {red && unfiltered && <p className="text-muted-foreground mb-4 text-sm">Aquí se muestran todas las redes. El filtro {red} se mantiene en Campañas. <button type="button" className="text-primary underline" onClick={() => setQuery({ red: 'todas' })}>Quitar filtro</button></p>}
             {route.area === 'panel' && <PanelView route={route} />}
             {route.area === 'campanas' && <CampaignsView route={route} />}
-            {route.area === 'admisiones' && <AdmissionsView />}
             {route.area === 'asistente' && <AssistantView />}
             {route.area === 'datos' && <DataView route={route} />}
             {route.area === 'ajustes' && <SettingsView tab={route.section} sub={route.sub} />}

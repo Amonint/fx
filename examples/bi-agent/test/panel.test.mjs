@@ -57,6 +57,18 @@ test('las acciones del periodo solo piden presupuesto para campañas que cruzan 
 // Los componentes son TSX y no hay librería para montarlos: se vigila el texto fuente.
 test('Panel y Admisiones leen el periodo; zona, programa y centro ya no se rotulan como reparto al azar', () => {
   const source = (name) => readFileSync(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8')
-  assert.doesNotMatch(source('PanelView') + source('AdmissionsView'), /PeriodPending/)
-  assert.doesNotMatch(source('AdmissionsView'), /Reparto de demostración|al azar/)
+  assert.doesNotMatch(source('PanelView') + source('EmbudoView'), /PeriodPending/)
+  assert.doesNotMatch(source('EmbudoView'), /Reparto de demostración|al azar/)
+})
+
+test('Panel del directivo: ritmo del periodo con meta y presupuesto, y por nivel; Admisiones ya no es un área', async () => {
+  const { canonicalHash, AREAS } = await import('../src/lib/model.mjs')
+  const o = overview({ periodo: 'academic' })
+  assert.ok(o.pace && o.pace.goal > 0 && o.pace.budget > 0)
+  const last = o.pace.weeks.at(-1)
+  assert.equal(last.enrolled, o.pace.enrolled)
+  assert.ok(o.pace.weeks.every((w, i, a) => !i || (w.spend >= a[i - 1].spend && w.enrolled >= a[i - 1].enrolled)), 'acumulados no decrecen')
+  assert.ok(o.byLevel.some((r) => r.nivel === 'grado') && o.byLevel.some((r) => r.nivel === 'posgrado'))
+  assert.ok(!AREAS.some((a) => a.id === 'admisiones'))
+  assert.match(canonicalHash('#/admisiones'), /^#\/campanas\/embudo/)
 })

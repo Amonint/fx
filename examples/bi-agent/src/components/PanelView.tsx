@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import AlertsView from './AlertsView'
 import DemoBadge from './DemoBadge'
+import EChartFrame from './charts/EChartFrame'
 import GoalsPanel from './GoalsPanel'
 import Provisional from './Provisional'
 import { useUser } from './session'
@@ -11,6 +12,12 @@ import { count, dateRange, dayLabel, money, percent, when } from '@/lib/format.m
 import { periodQuery, type Overview, type Route } from '@/lib/model.mjs'
 import { useSources } from '@/lib/status'
 import { useJson } from '@/lib/useApi'
+
+const headline = (p: NonNullable<Overview['pace']>) => {
+  const m = p.enrolled / (p.goalToDate || 1), g = p.spend / (p.budgetToDate || 1)
+  const mat = m >= 0.97 ? 'Matrículas en ritmo' : `Matrículas ${nf(p.goalToDate - p.enrolled)} por debajo del ritmo`
+  return `${mat}; inversión ${g > 1.03 ? 'por encima del presupuesto a la fecha' : g < 0.9 ? 'por debajo del presupuesto a la fecha' : 'dentro del presupuesto a la fecha'}`
+}
 
 const change = (now: number | null, before: number | null) => (now === null || !before ? 'sin comparación' : `${now >= before ? '+' : ''}${percent(now - before, before)} vs. periodo anterior`)
 
@@ -88,6 +95,76 @@ function Networks({ rows }: { rows: Overview['byNetwork'] }) {
   )
 }
 
+const nf = (n: number) => count(Math.round(n))
+
+// Barra de avance (bullet): lo real contra la meta, con una marca en lo esperado a la fecha.
+function Bullet({ label, value, goal, expected, shown, goalText, href }: { label: string; value: number; goal: number; expected: number; shown: string; goalText: string; href: string }) {
+  const pct = (n: number) => `${Math.min(100, (n / (goal || 1)) * 100)}%`
+  return (
+    <a href={href} className="border-border bg-surface hover:bg-subtle block space-y-2 rounded-xl border p-4 no-underline">
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-foreground text-sm font-semibold">{label}</p><p className="text-muted-foreground text-xs">{goalText}</p></div>
+      <p className="text-foreground text-2xl font-semibold tabular-nums">{shown}</p>
+      <div className="bg-muted relative h-3 rounded-full" role="progressbar" aria-label={label} aria-valuenow={Math.round((value / (goal || 1)) * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="bg-primary h-3 rounded-full" style={{ width: pct(value) }} />
+        <div className="bg-foreground absolute -top-1 h-5 w-0.5" title="Lo esperado a la fecha" style={{ left: pct(expected) }} />
+      </div>
+      <p className="text-muted-foreground text-xs">La marca negra es lo esperado a la fecha si el ritmo fuera parejo.</p>
+    </a>
+  )
+}
+
+function weekChart(weeks: NonNullable<Overview['pace']>['weeks'], real: 'spend' | 'enrolled', line: 'budgetToDate' | 'goalToDate', realName: string, lineName: string) {
+  return {
+    grid: { left: 8, right: 12, top: 28, bottom: 4, containLabel: true }, tooltip: { trigger: 'axis' }, legend: { top: 0, data: [realName, lineName] },
+    xAxis: { type: 'category', data: weeks.map((w) => `S${w.week}`) }, yAxis: { type: 'value' },
+    series: [
+      { name: realName, type: 'line', showSymbol: false, areaStyle: { opacity: 0.12 }, data: weeks.map((w) => Math.round(w[real])) },
+      { name: lineName, type: 'line', showSymbol: false, lineStyle: { type: 'dashed' }, data: weeks.map((w) => Math.round(w[line])) },
+    ],
+  }
+}
+
+function Pace({ pace }: { pace: NonNullable<Overview['pace']> }) {
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      {([['enrolled', 'goalToDate', 'Matrículas acumuladas', 'Meta en línea recta'], ['spend', 'budgetToDate', 'Inversión acumulada', 'Presupuesto en línea recta']] as const).map(([real, line, a, b]) => (
+        <Card key={real}>
+          <CardHeader><CardTitle className="text-base">{a} por semana</CardTitle></CardHeader>
+          <CardContent><EChartFrame option={weekChart(pace.weeks, real, line, a.split(' ')[0], b) as never} height={220} /></CardContent>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function Levels({ rows, maturityDays }: { rows: Overview['byLevel']; maturityDays: number }) {
+  const max = Math.max(1, ...rows.map((r) => r.leads))
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Por nivel y programa</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        {(['grado', 'posgrado'] as const).map((nivel) => {
+          const list = rows.filter((r) => r.nivel === nivel)
+          if (!list.length) return null
+          return (
+            <div key={nivel}>
+              <h3 className="text-foreground mb-2 text-sm font-semibold first-letter:uppercase">{nivel}: {nf(list.reduce((t, r) => t + r.leads, 0))} leads, {nf(list.reduce((t, r) => t + r.enrolled, 0))} matrículas<Provisional /></h3>
+              <ul className="space-y-1.5">{list.map((r) => (
+                <li key={r.programa} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm md:grid-cols-[14rem_minmax(0,1fr)_14rem]">
+                  <span className="text-foreground truncate" title={r.programa}>{r.programa}</span>
+                  <span className="bg-muted hidden h-2 rounded-full md:block"><span className="bg-primary block h-2 rounded-full" style={{ width: `${(r.leads / max) * 100}%` }} /></span>
+                  <span className="text-muted-foreground text-right text-xs tabular-nums">{nf(r.leads)} leads · {nf(r.qualified)} calif. · {nf(r.enrolled)} matríc.</span>
+                </li>
+              ))}</ul>
+            </div>
+          )
+        })}
+        <p className="text-muted-foreground text-xs">Matrículas de cohortes con menos de {maturityDays} días son provisionales. Aún no hay metas por nivel ni por programa.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function PanelView({ route }: { route: Route }) {
   const user = useUser()
   const query = periodQuery(route.query)
@@ -98,13 +175,21 @@ export default function PanelView({ route }: { route: Route }) {
   return (
     <section className="w-full space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-foreground text-2xl font-semibold tracking-tight">¿Qué pasó y qué hago hoy?</h1>
+        <div>
+          <h1 className="text-foreground text-2xl font-semibold tracking-tight">{data?.pace ? headline(data.pace) : '¿Qué pasó y qué hago hoy?'}</h1>
+          {data && <p className="text-muted-foreground mt-1 text-sm">Periodo {data.pace ? `${data.pace.periodo} (${dateRange({ since: data.pace.apertura, until: data.pace.cierre })})` : ''}. Cifras del {dateRange(data.period)}.</p>}
+        </div>
         {data?.demo && <DemoBadge />}
       </div>
       {(error || report.error) && <p role="alert" className="text-destructive text-sm">No se pudieron cargar los datos: {error ?? report.error}</p>}
       {!data && !error && <p className="text-muted-foreground text-sm">Cargando el panel…</p>}
 
       {data && <>
+        {data.pace && <div className="grid gap-3 md:grid-cols-2">
+          <Bullet label="Matrículas contra la meta" value={data.pace.enrolled} goal={data.pace.goal} expected={data.pace.goalToDate} shown={`${nf(data.pace.enrolled)} de ${nf(data.pace.goal)}`} goalText={`esperado a la fecha: ${nf(data.pace.goalToDate)}`} href="#/campanas/embudo" />
+          <Bullet label="Inversión contra el presupuesto" value={data.pace.spend} goal={data.pace.budget} expected={data.pace.budgetToDate} shown={`${money(data.pace.spend)} de ${money(data.pace.budget)}`} goalText={`esperado a la fecha: ${money(data.pace.budgetToDate)}`} href="#/campanas?red=todas" />
+        </div>}
+        {data.pace && <Pace pace={data.pace} />}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Tile href="#/campanas?red=todas" label="Inversión" value={money(data.totals.spend)} note={change(data.totals.spend, data.previousTotals.spend)} />
           <Tile href="#/campanas/embudo" label="Leads CRM" value={count(data.totals.crmLeads)} note={change(data.totals.crmLeads, data.previousTotals.crmLeads)} />
@@ -115,15 +200,16 @@ export default function PanelView({ route }: { route: Route }) {
         </div>
         <Tile href="#/campanas/embudo" label={`Costo por matrícula (solo cohortes de ${data.maturity.days} días o más)`} value={money(data.maturity.totals?.costPerEnrollment)}
           note={data.maturity.range ? `leads del ${dateRange(data.maturity.range)}; sin comparar con otro periodo` : `ningún lead del periodo tiene ${data.maturity.days} días todavía`} />
-        <Coverage coverage={data.coverage} />
         <Networks rows={data.byNetwork} />
+        <Levels rows={data.byLevel} maturityDays={data.maturity.days} />
+        <Coverage coverage={data.coverage} />
         <p className="text-muted-foreground text-xs">* Las matrículas de cohortes con menos de {data.maturity.days} días son provisionales: todavía pueden subir.</p>
       </>}
 
       <Card>
         <CardHeader><CardTitle className="text-base">Qué hacer hoy</CardTitle></CardHeader>
         <CardContent className="grid gap-2 md:grid-cols-3">
-          {r?.recommendations.map((a) => (
+          {r?.recommendations.slice(0, 3).map((a) => (
             <a key={a.text} href={a.href} className="border-border hover:bg-subtle flex items-start gap-2 rounded-lg border p-3 text-sm no-underline">
               <span className="text-foreground flex-1">{a.text}</span><ArrowRight className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
             </a>
