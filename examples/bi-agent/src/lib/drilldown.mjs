@@ -54,7 +54,7 @@ const LEADS = `
   WITH ref_ad AS (SELECT network, ad_id, MIN(account_name) AS account_name, MIN(campaign_id) AS campaign_id, MIN(adset_id) AS adset_id FROM pauta_diaria GROUP BY network, ad_id),
   ref_camp AS (SELECT network, campaign_id, MIN(account_name) AS account_name FROM pauta_diaria GROUP BY network, campaign_id),
   L AS (
-    SELECT l.*, COALESCE(a.account_name, c.account_name) AS account_name, COALESCE(a.campaign_id, l.campaign_id) AS cid, a.adset_id AS adset_id
+    SELECT l.*, COALESCE(a.account_name, c.account_name) AS account_name, COALESCE(a.campaign_id, l.campaign_id) AS cid
     FROM crm_leads l LEFT JOIN ref_ad a ON a.network = l.network AND a.ad_id = l.ad_id
       LEFT JOIN ref_camp c ON c.network = l.network AND c.campaign_id = l.campaign_id
     WHERE l.network IS NOT NULL
@@ -248,7 +248,7 @@ export function leadDetail(text) {
   const db = openDatabase()
   try {
     const r = db.prepare(`${LEADS} SELECT * FROM L WHERE id = :id`).get({ id })
-      ?? db.prepare('SELECT *, campaign_id AS cid, NULL AS adset_id, NULL AS account_name FROM crm_leads WHERE id = :id').get({ id })
+      ?? db.prepare('SELECT *, campaign_id AS cid, adset_id, NULL AS account_name FROM crm_leads WHERE id = :id').get({ id })
     if (!r) return null
     const label = names(db)
     const today = ecuadorToday()

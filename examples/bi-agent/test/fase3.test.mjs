@@ -63,3 +63,28 @@ test('cohortes: las de menos de 45 días desde el cierre del mes se marcan provi
   assert.ok(c.cohorts.every((x, i, a) => !i || x.cohort > a[i - 1].cohort))
   assert.ok(c.lost.length > 0)
 })
+
+test('madurez coherente con los datos: ninguna etapa ocurre más de MATURITY_DAYS días después del ingreso', async () => {
+  const { MATURITY_DAYS } = await import('../src/lib/universidad.mjs')
+  const lag = all("SELECT MAX(julianday(enrolled_date) - julianday(date)) AS d FROM crm_leads WHERE enrolled_date IS NOT NULL")[0].d
+  assert.ok(lag <= MATURITY_DAYS, `rezago máximo ${lag}`)
+})
+
+test('Meta tiene dos cuentas, cada anuncio en una sola, y el recorte por cuenta ve solo la suya', () => {
+  assert.equal(all("SELECT COUNT(DISTINCT account_name) AS n FROM pauta_diaria WHERE network = 'meta'")[0].n, 2)
+  assert.equal(all("SELECT COUNT(*) AS n FROM (SELECT ad_id FROM pauta_diaria WHERE network = 'meta' GROUP BY ad_id HAVING COUNT(DISTINCT account_name) > 1)")[0].n, 0)
+  const db = openDatabase({ scopes: [{ network: 'meta', account: 'act_1234567891' }] })
+  try { assert.deepEqual(db.prepare("SELECT DISTINCT account_name FROM pauta_diaria").all().map((r) => r.account_name), ['act_1234567891']) } finally { db.close() }
+})
+
+test('adset_id se guarda en crm_leads y los leads con anuncio tienen conjunto', () => {
+  assert.equal(all("SELECT COUNT(*) AS n FROM crm_leads WHERE ad_id IS NOT NULL AND adset_id IS NULL")[0].n, 0)
+  assert.equal(all("SELECT COUNT(*) AS n FROM crm_leads WHERE ad_id IS NULL AND adset_id IS NOT NULL")[0].n, 0)
+})
+
+test('el gasto sin leads en el CRM es solo de campañas de marca o video (caso de demostración explicado)', () => {
+  const rows = all(`SELECT network, campaign_name FROM pauta_diaria p GROUP BY network, campaign_name
+    HAVING (SELECT COUNT(*) FROM crm_leads l WHERE l.network = p.network AND l.campaign_name = p.campaign_name) = 0`)
+  assert.ok(rows.length > 0)
+  for (const r of rows) assert.match(r.campaign_name, /MARCA|CASOS DE EXITO|ALCANCE/, `${r.network} ${r.campaign_name}`)
+})

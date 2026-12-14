@@ -55,7 +55,7 @@ const PLACE = [dim('zona', 'Zone 1 to 7 [assumed numbering].', 'zona', 'number')
 const ATTRIBUTION = [
   dim('network', 'Network of the attributed ad (last paid touch before applying). NULL: unattributed.', 'red'),
   dim('campaign_name', 'Attributed campaign, joins to pauta_diaria.campaign_name. "Sin atribución": offline, direct or no identifiers. A name that matches no ad stays as written.', 'campaña,sin atribución'),
-  dim('campaign_id', 'Attributed campaign id.', 'id de campaña'), dim('ad_id', 'Attributed ad id; NULL when only the campaign is known.', 'id de anuncio'),
+  dim('campaign_id', 'Attributed campaign id.', 'id de campaña'), dim('adset_id', 'Attributed ad set id; NULL when the match has no ad.', 'id de conjunto'), dim('ad_id', 'Attributed ad id; NULL when only the campaign is known.', 'id de anuncio'),
   dim('match_method', 'How it was matched: ad_id, campaign_id, utm_id, nombre (weak) or sin_atribucion.', 'cruce,atribución,cobertura'),
 ]
 export const CATALOG = [
@@ -150,7 +150,7 @@ export const VERIFIED = [
     'Costo por matrícula por red y programa (cohorte actual)', 'bar'],
   ['por que subio el cpl esta semana (cambio del costo por lead: cpm, ctr, conversion y mezcla)', CPL_WHY, CPL_WHY_TITLE, 'table'],
   ['que campaña da leads baratos que no se matriculan (cpl frente a costo por lead calificado)',
-    `SELECT campaign_name, ROUND(SUM(spend)/NULLIF(SUM(platform_leads),0),2) AS cpl, ROUND(${costSql('costo_por_calificado')},2) AS costo_por_calificado, SUM(qualified) AS calificados, SUM(enrollments) AS matriculas, ROUND(${RATES.conversion_lead_matricula}*100,2) AS lead_a_matricula_pct FROM pauta_crm WHERE date <= :until AND atribuible GROUP BY campaign_name ORDER BY lead_a_matricula_pct, cpl`,
+    `SELECT campaign_name, ROUND(SUM(spend)/NULLIF(SUM(platform_leads),0),2) AS cpl, ROUND(${costSql('costo_por_calificado')},2) AS costo_por_calificado, SUM(qualified) AS calificados, SUM(enrollments) AS matriculas, ROUND(${RATES.conversion_lead_matricula}*100,2) AS lead_a_matricula_pct FROM pauta_crm WHERE date <= :until AND atribuible GROUP BY campaign_name HAVING SUM(leads_crm) >= 100 ORDER BY lead_a_matricula_pct, cpl IS NULL, cpl`,
     'CPL frente a costo por calificado', 'table'],
   [`donde pongo los proximos 1000 dolares (presupuesto: costo por lead calificado con muestra minima de ${MIN_QUALIFIED})`,
     `SELECT campaign_name, networks AS red, ROUND(${costSql('costo_por_calificado')},2) AS costo_por_calificado, SUM(qualified) AS calificados, SUM(enrollments) AS matriculas, ROUND(SUM(mature_leads)*100.0/NULLIF(SUM(leads_crm),0),0) AS madurez_pct, CASE WHEN SUM(qualified) >= ${MIN_QUALIFIED} THEN 'suficiente' ELSE 'insuficiente' END AS muestra FROM pauta_crm WHERE ${range} AND atribuible GROUP BY campaign_name, networks HAVING SUM(spend) > 0 ORDER BY muestra DESC, costo_por_calificado IS NULL, costo_por_calificado`,

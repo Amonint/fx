@@ -9,6 +9,11 @@ import { STORIES } from '../universidad.mjs'
 
 export const SPAN_DAYS = 243
 export const META_ACCOUNT = 'act_1234567890'
+// Segunda cuenta de Meta: partición por nivel. Posgrados vive en su propia cuenta; grado y homologación en la primera.
+// El mock de la Graph API sigue sirviendo solo la primera (act_1234567890).
+export const META_ACCOUNT_POSGRADO = 'act_1234567891'
+export const META_ACCOUNTS = [META_ACCOUNT, META_ACCOUNT_POSGRADO]
+export const metaAccountOf = (campaignName) => (/POSGRADO|MAESTR/.test(campaignName) ? META_ACCOUNT_POSGRADO : META_ACCOUNT)
 export const META_CAMPAIGNS = ['MKT MEL 2026-1 POSGRADOS', 'MKT MAD 2026-1 PREGRADO', 'MKT MEL 2026-1 HOMOLOGACION']
 // Objetivo de CPL que fija el equipo de marketing; no es un campo de Meta.
 export const TARGET_CPL = { 'MKT MEL 2026-1 POSGRADOS': 14, 'MKT MAD 2026-1 PREGRADO': 9.5, 'MKT MEL 2026-1 HOMOLOGACION': 6 }

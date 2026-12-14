@@ -41,14 +41,14 @@ export function adIndex(facts) {
   const ads = new Map(), campaigns = new Map(), names = new Map()
   for (const f of facts) {
     const campaign = { network: f.network, campaign_id: String(f.campaign_id), campaign_name: f.campaign_name }
-    ads.set(String(f.ad_id), { ...campaign, ad_id: String(f.ad_id) })
+    ads.set(String(f.ad_id), { ...campaign, ad_id: String(f.ad_id), adset_id: f.adset_id == null ? null : String(f.adset_id) })
     campaigns.set(String(f.campaign_id), campaign)
     names.set(normalizeName(f.campaign_name), campaign)
   }
   return function match(p) {
     const tries = [['ad_id', ads.get(p.bi_ad_id)], ['campaign_id', campaigns.get(p.bi_campaign_id)], ['utm_id', campaigns.get(p.utm_id)], ['nombre', names.get(normalizeName(p.utm_campaign))]]
     const [method, hit] = tries.find(([, found]) => found) ?? []
-    return hit ? { ad_id: null, ...hit, method } : null
+    return hit ? { ad_id: null, adset_id: null, ...hit, method } : null
   }
 }
 
@@ -83,6 +83,7 @@ export function resolvePeople(rows, match, today) {
       campaign_name: last?.hit.campaign_name ?? raw ?? UNATTRIBUTED,
       campaign_id: last?.hit.campaign_id ?? null,
       ad_id: last?.hit.ad_id ?? null,
+      adset_id: last?.hit.adset_id ?? null,
       match_method: last?.hit.method ?? 'sin_atribucion',
       first_campaign_name: touches[0]?.hit.campaign_name ?? null,
     }
@@ -144,8 +145,8 @@ const insert = (db, table, rows, columns) => {
 }
 
 const PAUTA = ['date', 'network', 'account_name', 'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'spend', 'impressions', 'clicks', 'leads', 'objective', 'reach']
-const PERSON = ['id', 'date', 'periodo', 'network', 'campaign_name', 'campaign_id', 'ad_id', 'match_method', 'first_campaign_name', 'zona', 'ciudad', 'centro', 'carrera', 'nivel', 'estado', 'contacted', 'qualified', 'applied', 'admitted', 'enrolled', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'first_contact_days', 'mature', 'original_source', 'advisor', 'form', 'loss_reason']
-const FUNNEL = ['person_id', 'deal_id', 'periodo', 'network', 'campaign_id', 'campaign_name', 'ad_id', 'match_method', 'zona', 'ciudad', 'centro', 'carrera', 'modalidad', 'lead_date', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'mature']
+const PERSON = ['id', 'date', 'periodo', 'network', 'campaign_name', 'campaign_id', 'adset_id', 'ad_id', 'match_method', 'first_campaign_name', 'zona', 'ciudad', 'centro', 'carrera', 'nivel', 'estado', 'contacted', 'qualified', 'applied', 'admitted', 'enrolled', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'first_contact_days', 'mature', 'original_source', 'advisor', 'form', 'loss_reason']
+const FUNNEL = ['person_id', 'deal_id', 'periodo', 'network', 'campaign_id', 'campaign_name', 'adset_id', 'ad_id', 'match_method', 'zona', 'ciudad', 'centro', 'carrera', 'modalidad', 'lead_date', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'mature']
 
 // Crea y llena el modelo. `ads`: {red: filas de la fuente}; Meta va aparte en meta_ad_insights (ya cargada).
 export function loadModel(db, { ads, hubspot, today }) {
@@ -155,10 +156,10 @@ export function loadModel(db, { ads, hubspot, today }) {
     CREATE VIEW pauta_diaria AS
       SELECT date, 'meta' AS network, account_id AS account_name, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, leads, NULL AS objective, reach FROM meta_ad_insights
       UNION ALL SELECT * FROM pauta_redes;
-    CREATE TABLE crm_leads (id INTEGER PRIMARY KEY, date TEXT NOT NULL, periodo TEXT NOT NULL, network TEXT, campaign_name TEXT NOT NULL, campaign_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, first_campaign_name TEXT, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, nivel TEXT, estado TEXT NOT NULL, contacted INTEGER NOT NULL, qualified INTEGER NOT NULL, applied INTEGER NOT NULL, admitted INTEGER NOT NULL, enrolled INTEGER NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, first_contact_days INTEGER, mature INTEGER NOT NULL, original_source TEXT, advisor TEXT, form TEXT, loss_reason TEXT);
+    CREATE TABLE crm_leads (id INTEGER PRIMARY KEY, date TEXT NOT NULL, periodo TEXT NOT NULL, network TEXT, campaign_name TEXT NOT NULL, campaign_id TEXT, adset_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, first_campaign_name TEXT, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, nivel TEXT, estado TEXT NOT NULL, contacted INTEGER NOT NULL, qualified INTEGER NOT NULL, applied INTEGER NOT NULL, admitted INTEGER NOT NULL, enrolled INTEGER NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, first_contact_days INTEGER, mature INTEGER NOT NULL, original_source TEXT, advisor TEXT, form TEXT, loss_reason TEXT);
     CREATE TABLE crm_campaigns (campaign_id TEXT PRIMARY KEY, name TEXT NOT NULL, channel TEXT NOT NULL, type TEXT NOT NULL, nivel TEXT);
     CREATE TABLE crm_touches (person_id INTEGER NOT NULL, campaign_id TEXT NOT NULL, date TEXT NOT NULL, delivered INTEGER NOT NULL, opened INTEGER NOT NULL, replied INTEGER NOT NULL);
-    CREATE TABLE fact_embudo (person_id INTEGER NOT NULL, deal_id TEXT PRIMARY KEY, periodo TEXT NOT NULL, network TEXT, campaign_id TEXT, campaign_name TEXT NOT NULL, ad_id TEXT, match_method TEXT NOT NULL, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, modalidad TEXT, lead_date TEXT NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, mature INTEGER NOT NULL);
+    CREATE TABLE fact_embudo (person_id INTEGER NOT NULL, deal_id TEXT PRIMARY KEY, periodo TEXT NOT NULL, network TEXT, campaign_id TEXT, campaign_name TEXT NOT NULL, adset_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, modalidad TEXT, lead_date TEXT NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, mature INTEGER NOT NULL);
     CREATE TABLE dim_campaign (network TEXT NOT NULL, account_name TEXT NOT NULL, campaign_id TEXT NOT NULL, campaign_name_raw TEXT NOT NULL, periodo TEXT, nivel TEXT, modalidad TEXT, programa TEXT NOT NULL, facultad TEXT, geo TEXT, objetivo TEXT, rol TEXT, mapping_source TEXT NOT NULL, valid_from TEXT, valid_to TEXT, owner TEXT, PRIMARY KEY (network, account_name, campaign_id));
     CREATE TABLE dim_programa (programa_id TEXT PRIMARY KEY, programa TEXT NOT NULL, nivel TEXT NOT NULL, modalidad TEXT NOT NULL, facultad TEXT NOT NULL);
     CREATE TABLE dim_centro (centro TEXT PRIMARY KEY, ciudad TEXT NOT NULL, zona INTEGER NOT NULL);
@@ -168,7 +169,7 @@ export function loadModel(db, { ads, hubspot, today }) {
   db.exec('BEGIN')
   const facts = Object.entries(ads).flatMap(([id, rows]) => (id === 'meta' ? [] : rows.map(NORMALIZE[id])))
   insert(db, 'pauta_redes', facts, PAUTA)
-  const all = db.prepare('SELECT date, network, account_name, campaign_id, campaign_name, ad_id, SUM(leads) AS leads FROM pauta_diaria GROUP BY date, network, ad_id').all()
+  const all = db.prepare('SELECT date, network, account_name, campaign_id, campaign_name, adset_id, ad_id, SUM(leads) AS leads FROM pauta_diaria GROUP BY date, network, ad_id').all()
   const { people, funnel, aliases, touches } = resolvePeople(hubspot, adIndex(all), today)
   insert(db, 'crm_leads', people.map((p) => ({ id: p.person_id, ...p })), PERSON)
   insert(db, 'fact_embudo', funnel, FUNNEL)

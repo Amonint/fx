@@ -8,7 +8,7 @@ import { currentAccess } from './access.mjs'
 import { mockConnectors } from './connectors.mjs'
 import { loadModel } from './ingest.mjs'
 import { documentModel, VIEWS } from './semantic.mjs'
-import { META_ACCOUNT, SPAN_DAYS, TARGET_CPL } from './mock/ad-sources.mjs'
+import { META_ACCOUNTS, META_ACCOUNT, metaAccountOf, SPAN_DAYS, TARGET_CPL } from './mock/ad-sources.mjs'
 import { mapMetaInsightRow } from './sync/metaInsightRows.mjs'
 import { buildMetaAdsMock } from './mock/meta-ads.mjs'
 import { loadMetaAds } from './mock/load-meta-ads.mjs'
@@ -206,7 +206,7 @@ function createDemoDatabase() {
   // Todo entra por el contrato de conector: cada fuente entrega filas en su forma y la ingesta las normaliza.
   const connectors = mockConnectors(today())
   const pulled = Object.fromEntries(Object.entries(connectors).map(([id, c]) => [id, c.pull().rows]))
-  const adRows = pulled.meta.map((raw) => ({ ...mapMetaInsightRow(raw, META_ACCOUNT), account_id: META_ACCOUNT, target_cpl: TARGET_CPL[raw.campaign_name] }))
+  const adRows = pulled.meta.map((raw) => ({ ...mapMetaInsightRow(raw, META_ACCOUNT), account_id: metaAccountOf(raw.campaign_name), target_cpl: TARGET_CPL[raw.campaign_name] }))
   const columns = Object.keys(adRows[0])
   const insertAd = db.prepare(`INSERT INTO meta_ad_insights (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)
   db.exec('BEGIN')
@@ -452,7 +452,7 @@ function createDemoDatabase() {
 // (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
 const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
 const today = () => ecuadorToday()
-const SCHEMA_VERSION = 10 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
+const SCHEMA_VERSION = 13 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
 
 function seededIsFresh(path) {
   if (!existsSync(path)) return false
@@ -471,7 +471,7 @@ function keepSyncedRows(mem, path) {
   if (!existsSync(path)) return
   const old = new DatabaseSync(path, { readOnly: true })
   try {
-    const rows = old.prepare('SELECT * FROM meta_ad_insights WHERE account_id <> ?').all(META_ACCOUNT)
+    const rows = old.prepare('SELECT * FROM meta_ad_insights WHERE account_id NOT IN (?, ?)').all(...META_ACCOUNTS)
     // `id` lo asigna la base nueva.
     if (rows.length) replaceMetaRows(mem, rows.map(({ id, ...row }) => row))
   } catch (error) {

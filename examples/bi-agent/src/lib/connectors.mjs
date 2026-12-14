@@ -1,7 +1,7 @@
 // Un conector por fuente: {id, status(), pull({since, until, cursor}) -> {rows, cursor, pulledAt}}, con las filas
 // en la forma de la fuente. El conector real (o comprado) debe pasar assertContract igual que el simulado.
 import { mapMetaInsightRow } from './sync/metaInsightRows.mjs'
-import { googleAdsRows, linkedinRows, META_ACCOUNT, metaInsights, tiktokRows, xRows } from './mock/ad-sources.mjs'
+import { googleAdsRows, linkedinRows, META_ACCOUNT, metaAccountOf, metaInsights, tiktokRows, xRows } from './mock/ad-sources.mjs'
 import { buildHubspot } from './mock/hubspot.mjs'
 
 const number = (v) => Number(v) || 0
@@ -13,7 +13,7 @@ const fact = (network, ids, m) => ({ network, objective: null, reach: m.reach ==
 export const NORMALIZE = {
   meta: (row) => {
     const m = mapMetaInsightRow(row, META_ACCOUNT)
-    return fact('meta', { date: m.date, account_name: META_ACCOUNT, campaign_id: m.campaign_id, campaign_name: m.campaign_name, adset_id: m.adset_id, adset_name: m.adset_name, ad_id: m.ad_id, ad_name: m.ad_name }, m)
+    return fact('meta', { date: m.date, account_name: metaAccountOf(m.campaign_name), campaign_id: m.campaign_id, campaign_name: m.campaign_name, adset_id: m.adset_id, adset_name: m.adset_name, ad_id: m.ad_id, ad_name: m.ad_name }, m)
   },
   google: ({ customer, campaign, adGroup, adGroupAd, segments, metrics }) => fact('google', {
     date: segments.date, account_name: customer.descriptiveName, campaign_id: campaign.id, campaign_name: campaign.name,

@@ -3,13 +3,15 @@
 import { mulberry32 } from './prng.mjs'
 import { addDays, daysBetween } from '../today.mjs'
 import {
-  ADVISORS, CAMPAIGN_MAP, CENTERS, CRM_CAMPAIGNS, FORMS, LOSS_REASONS, CRM_ONLY_CAMPAIGNS, NOT_IN_CRM, PIPELINE, PROGRAMS, STORIES, periodFor, programById,
+  ADVISORS, CAMPAIGN_MAP, CENTERS, CRM_CAMPAIGNS, FORMS, LOSS_REASONS, MATURITY_DAYS, CRM_ONLY_CAMPAIGNS, NOT_IN_CRM, PIPELINE, PROGRAMS, STORIES, periodFor, programById,
 } from '../universidad.mjs'
 
 // Calidad del lead según de dónde viene: multiplica la probabilidad de calificar y de postular.
 const QUALITY = { google: 1.35, meta: 1, linkedin: 0.9, tiktok: 0.7, x: 0.6 }
 // Leads de la página de destino por clic en un anuncio de X.
 const X_LEAD_RATE = 0.016
+// Campañas de marca o video no capturan leads: son el caso de demostración de gasto sin cruce.
+const BRAND_ONLY = /MARCA|CASOS DE EXITO|ALCANCE/
 const UTM_SOURCE = { meta: 'facebook', google: 'google', tiktok: 'tiktok', linkedin: 'linkedin', x: 'twitter' }
 const FIRST_NAMES = ['Ana', 'Luis', 'María', 'José', 'Daniela', 'Carlos', 'Verónica', 'Jorge', 'Paola', 'Andrés']
 const LAST_NAMES = ['Pérez', 'Jaramillo', 'Torres', 'Castillo', 'Ordóñez', 'Vélez', 'Ríos', 'Armijos', 'Samaniego', 'Loaiza']
@@ -65,14 +67,16 @@ export function buildHubspot(facts, today) {
     const boost = touchPlan.reduce((m, c) => m * (c.channel === 'whatsapp' ? (posgrado ? 1.35 : 1.04) : c.channel === 'evento' ? 1.15 : 1.03), 1) * (0.9 + rand() * 0.2)
     const q = quality * (cheap ? 0.08 : 1) * Math.min(boost, 1.5)
     const close = periodFor(date).cierre
-    const until = close < today ? close : today
+    // Tras el cierre de admisión los trámites de admitidos y matrícula siguen: hasta MATURITY_DAYS días de gracia.
+    const lastDay = addDays(close, MATURITY_DAYS)
+    const until = lastDay < today ? lastDay : today
     const reached = (d) => (d <= until ? d : null)
 
-    const contactedOn = rand() < (silent ? 0.24 : 0.8) ? reached(addDays(date, silent ? between(6, 15) : between(0, 3))) : null
-    const qualifiedOn = contactedOn && rand() < 0.5 * q ? reached(addDays(contactedOn, between(0, 4))) : null
-    const appliedOn = qualifiedOn && rand() < (posgrado ? 0.2 : 0.24) * (cheap ? 0.2 : Math.min(quality, 1.2)) ? reached(addDays(qualifiedOn, between(2, 18))) : null
-    const admittedOn = appliedOn && rand() < 0.82 ? reached(addDays(appliedOn, between(2, 10))) : null
-    const enrolledOn = admittedOn && !cheap && rand() < 0.68 ? reached(addDays(admittedOn, between(1, 20))) : null
+    const contactedOn = rand() < (silent ? 0.24 : 0.8) ? reached(addDays(date, silent ? between(4, 9) : between(0, 3))) : null
+    const qualifiedOn = contactedOn && rand() < 0.5 * q ? reached(addDays(contactedOn, between(0, 3))) : null
+    const appliedOn = qualifiedOn && rand() < (posgrado ? 0.2 : 0.24) * (cheap ? 0.2 : Math.min(quality, 1.2)) ? reached(addDays(qualifiedOn, between(2, 12))) : null
+    const admittedOn = appliedOn && rand() < 0.82 ? reached(addDays(appliedOn, between(2, 8))) : null
+    const enrolledOn = admittedOn && !cheap && rand() < 0.68 ? reached(addDays(admittedOn, between(1, 10))) : null
     const lost = !appliedOn && rand() < (contactedOn ? 0.18 : 0.05)
     const advisor = ADVISORS[(center.centro.length + personSeq) % ADVISORS.length]
 
@@ -133,7 +137,7 @@ export function buildHubspot(facts, today) {
   const people = []
   for (const f of facts) {
     // X no reporta leads, pero su formulario de la página de destino sí llega al CRM con los identificadores del anuncio.
-    const volume = f.leads ?? (f.network === 'x' ? f.clicks * X_LEAD_RATE : 0)
+    const volume = f.leads || (f.network === 'x' || (f.network === 'linkedin' && !BRAND_ONLY.test(f.campaign_name)) ? f.clicks * X_LEAD_RATE : 0)
     if (!volume || NOT_IN_CRM.has(f.campaign_name)) continue
     // No todo lead de la plataforma llega al CRM: las cifras de la red y las del CRM no coinciden.
     const count = Math.floor(volume * 0.8 + rand())

@@ -45,13 +45,13 @@ test('invariantes de pauta: embudo de la red y todo lead pagado apunta a un anun
   assert.equal(one(`SELECT COUNT(*) AS n FROM crm_leads l WHERE ad_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pauta_diaria p WHERE p.ad_id = l.ad_id AND p.date <= l.date)`).n, 0)
 })
 
-test('invariantes del CRM: etapas subconjunto de la anterior, fechas monótonas y nadie se matricula tras el cierre', () => {
+test('invariantes del CRM: etapas subconjunto de la anterior, fechas monótonas y nadie se matricula pasado el plazo de gracia tras el cierre', () => {
   const stages = ['lead_date', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date']
   for (let i = 2; i < stages.length; i++) {
     assert.equal(one(`SELECT COUNT(*) AS n FROM fact_embudo WHERE ${stages[i]} IS NOT NULL AND (${stages[i - 1]} IS NULL OR ${stages[i]} < ${stages[i - 1]})`).n, 0, stages[i])
   }
   assert.equal(one('SELECT COUNT(*) AS n FROM fact_embudo WHERE contacted_date < lead_date').n, 0)
-  assert.equal(one('SELECT COUNT(*) AS n FROM fact_embudo e JOIN dim_periodo p USING (periodo) WHERE enrolled_date > cierre').n, 0)
+  assert.equal(one('SELECT COUNT(*) AS n FROM fact_embudo e JOIN dim_periodo p USING (periodo) WHERE enrolled_date > date(cierre, \'+45 days\')').n, 0)
   assert.equal(one('SELECT COUNT(*) AS n FROM crm_leads WHERE enrolled > applied OR applied > qualified OR qualified > contacted').n, 0)
   const rate = one('SELECT AVG(enrolled) AS r FROM crm_leads').r
   assert.ok(rate >= 0.02 && rate <= 0.06, `lead a matrícula: ${rate}`)
