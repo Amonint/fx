@@ -120,7 +120,7 @@ export function tiktokRows(today) {
       metrics: {
         advertiser_name: tt.advertiser.name, campaign_id: String(ad.campaign_id ?? ad.campaign_name), campaign_name: ad.campaign_name,
         adgroup_id: String(ad.adgroup_id ?? ad.adgroup_name), adgroup_name: ad.adgroup_name, ad_name: ad.ad_name, objective_type: objective.get(ad.campaign_name),
-        spend: String(r2(f.spend_cents / 100)), impressions: String(f.impressions), clicks: String(f.clicks), conversion: String(f.conversion),
+        spend: String(r2(f.spend_cents / 100)), impressions: String(f.impressions), clicks: String(f.clicks), conversion: String(f.conversion), reach: String(f.reach),
       },
     }
   })

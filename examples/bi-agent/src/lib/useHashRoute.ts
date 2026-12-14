@@ -9,11 +9,13 @@ let kept: Query = {}
 
 // Redirige las rutas antiguas sin añadir una entrada al historial.
 function read(): Route {
+  const chosen = new URLSearchParams(window.location.hash.split('?')[1] ?? '').has('periodo') || kept.periodo !== undefined
   const next = canonicalHash(window.location.hash, kept)
   if (next !== window.location.hash) window.history.replaceState(null, '', next)
   const route = parseHash(next)
   const { periodo, since, until, red } = route.query
-  kept = { periodo, since, until, red }
+  // Un periodo puesto por defecto del área no se arrastra a las demás: solo el que eligió la persona.
+  kept = chosen ? { periodo, since, until, red } : { ...kept, red }
   return route
 }
 

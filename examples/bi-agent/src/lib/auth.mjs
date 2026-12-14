@@ -177,6 +177,7 @@ const VIEWER = [
   ['GET', /^\/api\/(alerts|daily-report)$/], // filtran por el recorte de la petición
   ['GET', /^\/api\/crm$/],
   ['GET', /^\/api\/(overview|sources)$/], // recortan por el acceso de la petición
+  ['GET', /^\/api\/(desglose|desglose-dimension|leads|lead|anuncio)$/], // recortan por el acceso de la petición
   ['GET', /^\/api\/networks-compare$/],
   ['GET', /^\/api\/network-dashboard$/],
   ['GET', /^\/api\/instagram-dashboard$/],

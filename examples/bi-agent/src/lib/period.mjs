@@ -1,3 +1,5 @@
+import { periodFor } from './universidad.mjs'
+
 // Única fuente de fechas y periodos. «Hoy» es siempre la fecha de Ecuador (UTC-5, sin horario de verano).
 export const TIME_ZONE = 'America/Guayaquil'
 const isoDay = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -22,6 +24,12 @@ export function resolveDatePreset(preset, { since, until } = {}, now = new Date(
   if (preset === 'yesterday') return { since: day(-1), until: day(-1) }
   if (preset === 'this_month') return { since: month(0, 1), until: day(0) }
   if (preset === 'last_month') return { since: month(-1, 1), until: month(0, 0) }
+  // Periodo académico en curso: de la apertura al cierre de admisión (nunca más allá de ayer).
+  if (preset === 'academic') {
+    const { apertura, cierre } = periodFor(ecuadorToday(now))
+    const yesterday = day(-1)
+    return { since: apertura, until: cierre < yesterday ? cierre : yesterday }
+  }
   if (preset === 'maximum') return { since: '1970-01-01', until: day(0) }
   const length = { today: 1, last_7d: 7, last_30d: 30, last_90d: 90, last_6m: 182 }[preset]
   if (!length) throw new Error(`Periodo desconocido: ${preset}`)
@@ -30,7 +38,7 @@ export function resolveDatePreset(preset, { since, until } = {}, now = new Date(
 }
 
 // Periodos del selector común (`?periodo=` en la URL y en /api/overview).
-export const PERIODS = [['yesterday', 'Ayer'], ['last_7d', 'Últimos 7 días'], ['last_30d', 'Últimos 30 días'], ['last_90d', 'Últimos 90 días'],
+export const PERIODS = [['academic', 'Periodo académico en curso'], ['yesterday', 'Ayer'], ['last_7d', 'Últimos 7 días'], ['last_30d', 'Últimos 30 días'], ['last_90d', 'Últimos 90 días'],
   ['last_6m', 'Últimos 6 meses'], ['this_month', 'Este mes'], ['last_month', 'Mes pasado'], ['custom', 'Rango personalizado']]
 export const DEFAULT_PERIOD = 'last_30d'
 

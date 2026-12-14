@@ -8,7 +8,7 @@ const number = (v) => Number(v) || 0
 const iso = ({ year, month, day }) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
 // Fila de la fuente -> hecho de pauta común (red, ids, día, gasto en USD, impresiones, clics, leads o null).
-const fact = (network, ids, m) => ({ network, objective: null, ...ids, spend: m.spend, impressions: number(m.impressions), clicks: number(m.clicks), leads: m.leads == null ? null : number(m.leads) })
+const fact = (network, ids, m) => ({ network, objective: null, reach: m.reach == null ? null : number(m.reach), ...ids, spend: m.spend, impressions: number(m.impressions), clicks: number(m.clicks), leads: m.leads == null ? null : number(m.leads) })
 
 export const NORMALIZE = {
   meta: (row) => {
@@ -22,7 +22,7 @@ export const NORMALIZE = {
   tiktok: ({ dimensions, metrics: m }) => fact('tiktok', {
     date: dimensions.stat_time_day.slice(0, 10), account_name: m.advertiser_name, campaign_id: m.campaign_id, campaign_name: m.campaign_name,
     adset_id: m.adgroup_id, adset_name: m.adgroup_name, ad_id: dimensions.ad_id, ad_name: m.ad_name, objective: m.objective_type ?? null,
-  }, { spend: number(m.spend), impressions: m.impressions, clicks: m.clicks, leads: m.conversion }),
+  }, { spend: number(m.spend), impressions: m.impressions, clicks: m.clicks, leads: m.conversion, reach: m.reach }),
   linkedin: ({ dateRange, entity: e, costInLocalCurrency, impressions, clicks, oneClickLeads }) => fact('linkedin', {
     date: iso(dateRange.start), account_name: e.accountName, campaign_id: e.campaign.id, campaign_name: e.campaign.name,
     adset_id: e.campaignGroup.id, adset_name: e.campaignGroup.name, ad_id: e.creative.id, ad_name: e.creative.name, objective: e.campaign.objectiveType ?? null,

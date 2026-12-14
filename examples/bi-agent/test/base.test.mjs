@@ -48,13 +48,13 @@ test('formato: una sola forma de dinero, conteos y porcentajes', () => {
 
 test('rutas: cinco áreas más Ajustes y las antiguas redirigen conservando la consulta', () => {
   const to = {
-    '': '#/panel', '#/inicio': '#/panel', '#/informe': '#/panel/informe', '#/alertas': '#/panel/alertas',
-    '#/reportes/meta': '#/campanas?red=meta', '#/reportes/whatsapp': '#/campanas', '#/comparativa': '#/campanas',
+    '': '#/panel?periodo=academic', '#/inicio': '#/panel?periodo=academic', '#/informe': '#/panel/informe?periodo=academic', '#/alertas': '#/panel/alertas?periodo=academic',
+    '#/reportes/meta': '#/campanas?red=meta&periodo=last_90d', '#/reportes/whatsapp': '#/campanas?periodo=last_90d', '#/comparativa': '#/campanas?periodo=last_90d',
     '#/crm': '#/admisiones', '#/agente': '#/asistente', '#/conexiones/wa-oderbiz': '#/datos/fuentes', '#/sincronizacion': '#/datos/fuentes',
     '#/exportar': '#/datos/exportar', '#/integraciones': '#/datos/exportar/integraciones', '#/envios/nuevo': '#/datos/envios/nuevo',
     '#/configuracion/apariencia': '#/ajustes/apariencia', '#/configuracion/conexiones': '#/datos/fuentes',
     '#/agente-config/reglas': '#/ajustes/agente/reglas', '#/memorias': '#/ajustes/memorias', '#/usuarios': '#/ajustes/usuarios',
-    '#/nada': '#/panel', '#/panel': '#/panel', '#/datos': '#/datos', '#/ajustes/perfil': '#/ajustes/perfil',
+    '#/nada': '#/panel?periodo=academic', '#/panel': '#/panel?periodo=academic', '#/datos': '#/datos', '#/ajustes/perfil': '#/ajustes/perfil',
   }
   for (const [from, expected] of Object.entries(to)) assert.equal(canonicalHash(from), expected, from)
   // El periodo sigue en la URL aunque el enlace no lo traiga; si lo trae, manda el enlace.

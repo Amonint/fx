@@ -7,8 +7,10 @@ import {
 } from '../universidad.mjs'
 
 // Calidad del lead según de dónde viene: multiplica la probabilidad de calificar y de postular.
-const QUALITY = { google: 1.35, meta: 1, linkedin: 0.9, tiktok: 0.7 }
-const UTM_SOURCE = { meta: 'facebook', google: 'google', tiktok: 'tiktok', linkedin: 'linkedin' }
+const QUALITY = { google: 1.35, meta: 1, linkedin: 0.9, tiktok: 0.7, x: 0.6 }
+// Leads de la página de destino por clic en un anuncio de X.
+const X_LEAD_RATE = 0.016
+const UTM_SOURCE = { meta: 'facebook', google: 'google', tiktok: 'tiktok', linkedin: 'linkedin', x: 'twitter' }
 const FIRST_NAMES = ['Ana', 'Luis', 'María', 'José', 'Daniela', 'Carlos', 'Verónica', 'Jorge', 'Paola', 'Andrés']
 const LAST_NAMES = ['Pérez', 'Jaramillo', 'Torres', 'Castillo', 'Ordóñez', 'Vélez', 'Ríos', 'Armijos', 'Samaniego', 'Loaiza']
 
@@ -114,9 +116,11 @@ export function buildHubspot(facts, today) {
 
   const people = []
   for (const f of facts) {
-    if (!f.leads || NOT_IN_CRM.has(f.campaign_name)) continue
+    // X no reporta leads, pero su formulario de la página de destino sí llega al CRM con los identificadores del anuncio.
+    const volume = f.leads ?? (f.network === 'x' ? f.clicks * X_LEAD_RATE : 0)
+    if (!volume || NOT_IN_CRM.has(f.campaign_name)) continue
     // No todo lead de la plataforma llega al CRM: las cifras de la red y las del CRM no coinciden.
-    const count = Math.floor(f.leads * 0.8 + rand())
+    const count = Math.floor(volume * 0.8 + rand())
     for (let i = 0; i < count; i++) people.push({ ...person(f.date, { campaign: f.campaign_name, network: f.network, ids: captured(f), quality: QUALITY[f.network] ?? 1 }), fact: f })
   }
 

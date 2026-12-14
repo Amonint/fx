@@ -1,6 +1,5 @@
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useJson } from './AdmissionsView'
 import AlertsView from './AlertsView'
 import DemoBadge from './DemoBadge'
 import GoalsPanel from './GoalsPanel'
@@ -11,6 +10,7 @@ import type { DailyReport } from '@/lib/dailyReport'
 import { count, dateRange, dayLabel, money, percent, when } from '@/lib/format.mjs'
 import { periodQuery, type Overview, type Route } from '@/lib/model.mjs'
 import { useSources } from '@/lib/status'
+import { useJson } from '@/lib/useApi'
 
 const change = (now: number | null, before: number | null) => (now === null || !before ? 'sin comparación' : `${now >= before ? '+' : ''}${percent(now - before, before)} vs. periodo anterior`)
 

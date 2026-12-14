@@ -1,25 +1,13 @@
 import { ArrowRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { inputClass, useUser } from './session'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { count, dateRange, percent } from '@/lib/format.mjs'
 import { resolvePeriod } from '@/lib/period.mjs'
 import { useHashRoute } from '@/lib/useHashRoute'
-import { api } from '@/lib/useApi'
+import { useJson } from '@/lib/useApi'
 import { showDetail } from './ui/panel'
-
-// Como useApi, pero al cambiar de periodo descarta la respuesta anterior si llega tarde. url null: no pide nada.
-export function useJson<T>(url: string | null) {
-  const [state, setState] = useState<{ url: string; data: T | null; error: string | null }>({ url: '', data: null, error: null })
-  useEffect(() => {
-    if (!url) return
-    let current = true
-    api<T>(url).then((data) => current && setState({ url, data, error: null })).catch((e: Error) => current && setState({ url, data: null, error: e.message }))
-    return () => { current = false }
-  }, [url])
-  return state.url === url ? state : { url, data: null, error: null }
-}
 
 type Rank = { name: string | number; leads: number; contacted: number; qualified: number; registered: number; enrollments: number }
 type Data = {

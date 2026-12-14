@@ -161,8 +161,8 @@ test('deduplicación: mismo ID de lead, click, correo o teléfono es una sola pe
 
 test('atribución: ad_id, campaign_id, utm_id, nombre débil, sin atribución, ventana e internos fuera', () => {
   const mini = new DatabaseSync(':memory:')
-  mini.exec(`CREATE TABLE meta_ad_insights (date TEXT, account_id TEXT, campaign_id TEXT, campaign_name TEXT, adset_id TEXT, adset_name TEXT, ad_id TEXT, ad_name TEXT, spend REAL, impressions INTEGER, clicks INTEGER, leads INTEGER);
-    INSERT INTO meta_ad_insights VALUES ('2026-03-01', 'cuenta', 'c-A1', 'Campaña Uno', 's1', 'conjunto', 'A1', 'a', 600, 1000, 100, 10), ('2026-03-01', 'cuenta', 'c-A2', 'Campaña Dos', 's2', 'conjunto', 'A2', 'b', 400, 1000, 100, 10)`)
+  mini.exec(`CREATE TABLE meta_ad_insights (date TEXT, account_id TEXT, campaign_id TEXT, campaign_name TEXT, adset_id TEXT, adset_name TEXT, ad_id TEXT, ad_name TEXT, spend REAL, impressions INTEGER, clicks INTEGER, leads INTEGER, reach INTEGER);
+    INSERT INTO meta_ad_insights VALUES ('2026-03-01', 'cuenta', 'c-A1', 'Campaña Uno', 's1', 'conjunto', 'A1', 'a', 600, 1000, 100, 10, 900), ('2026-03-01', 'cuenta', 'c-A2', 'Campaña Dos', 's2', 'conjunto', 'A2', 'b', 400, 1000, 100, 10, 900)`)
   const person = (id, props, createdate = '2026-03-02T12:00:00Z') => contact(id, { createdate, email: `p${id}@example.org`, ...props })
   loadModel(mini, { ads: {}, today, hubspot: [
     person('1', { bi_ad_id: 'A1', utm_id: 'c-A2' }),

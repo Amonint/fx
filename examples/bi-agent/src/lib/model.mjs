@@ -16,6 +16,8 @@ const LEGACY = {
   configuracion: ['ajustes'], 'agente-config': ['ajustes', 'agente'], memorias: ['ajustes', 'memorias'], usuarios: ['ajustes', 'usuarios'],
 }
 
+export const AREA_PERIOD = { panel: 'academic', campanas: 'last_90d' }
+
 const split = (hash) => {
   const [path, search = ''] = hash.replace(/^#\/?/, '').split('?')
   return { parts: path.split('/').filter(Boolean), params: new URLSearchParams(search) }
@@ -33,8 +35,15 @@ export function canonicalHash(hash, keep = {}) {
   if (area === 'conexiones') rest = []
   if (area === 'configuracion' && rest[0] === 'conexiones') [area, rest] = ['conexiones', []]
   if (Object.hasOwn(LEGACY, area)) [area, ...rest] = [...LEGACY[area], ...rest]
+  // Las vistas por red de Campañas se unificaron en «pauta»; Instagram (red=instagram) conserva Orgánico y su audiencia.
+  if (area === 'campanas' && ['creatividades', 'audiencia'].includes(rest[0]) && params.get('red') !== 'instagram') rest = ['pauta']
   if (!AREAS.some((a) => a.id === area)) [area, rest] = ['panel', []]
-  if (!params.has('periodo') && keep.periodo) for (const key of ['periodo', 'since', 'until']) if (keep[key]) params.set(key, keep[key])
+  if (!params.has('periodo') && keep.periodo) {
+    for (const key of ['periodo', 'since', 'until']) if (keep[key]) params.set(key, keep[key])
+  } else if (!params.has('periodo') && AREA_PERIOD[area]) {
+    // Sin periodo elegido, cada área abre con el suyo: el académico en el Panel y 90 días en Campañas.
+    params.set('periodo', AREA_PERIOD[area])
+  }
   if (params.get('red') === 'todas') params.delete('red')
   else if (!params.has('red') && keep.red) params.set('red', keep.red)
   const search = params.toString().replaceAll('%2C', ',')
