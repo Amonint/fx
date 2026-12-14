@@ -8,6 +8,7 @@ import { resolvePeriod } from '@/lib/period.mjs'
 import { useHashRoute } from '@/lib/useHashRoute'
 import { useJson } from '@/lib/useApi'
 import { showDetail } from './ui/panel'
+import Provisional from './Provisional'
 
 type Rank = { name: string | number; leads: number; contacted: number; qualified: number; registered: number; enrollments: number }
 type Data = {
@@ -82,6 +83,54 @@ export default function EmbudoView() {
           <a href="#/datos/cruce" className="text-primary inline-flex items-center gap-1 font-medium underline">Ver en Cruce<ArrowRight className="size-4" aria-hidden /></a>
         </p>
       </>}
+      <CohortMatrix />
     </section>
+  )
+}
+
+type Cohorts = { maturityDays: number; stages: string[]; cohorts: { cohort: string; leads: number; provisional: boolean; stages: Record<string, { count: number; rate: number | null }> }[]; lost: { reason: string; people: number }[] }
+const STAGE_NAMES: Record<string, string> = { contacted: 'Contactados', qualified: 'Calificados', applied: 'Postulantes', admitted: 'Admitidos', enrolled: 'Matriculados' }
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
+
+// Matriz de cohortes: cada fila es el mes en que ingresaron; las celdas de cohortes jóvenes van rayadas.
+export function CohortMatrix() {
+  const { data, error } = useJson<Cohorts>('/api/cohortes?meses=8')
+  if (error) return <p role="alert" className="text-destructive text-sm">{error}</p>
+  if (!data) return <p className="text-muted-foreground text-sm">Cargando cohortes…</p>
+  const lostTotal = data.lost.reduce((t, r) => t + r.people, 0)
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle className="text-base">Cohortes por mes de ingreso</CardTitle></CardHeader>
+        <CardContent className="space-y-2 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-muted-foreground text-xs"><th scope="col" className="px-2 py-2 text-left font-medium">Cohorte</th><th scope="col" className="px-2 text-right font-medium">Leads</th>
+              {data.stages.map((s) => <th key={s} scope="col" className="px-2 text-right font-medium">{STAGE_NAMES[s]}</th>)}</tr></thead>
+            <tbody>{data.cohorts.map((c) => {
+              const [y, m] = c.cohort.split('-')
+              return (
+                <tr key={c.cohort} className="border-border border-t">
+                  <th scope="row" className="px-2 py-2 text-left font-medium">{MONTHS[Number(m) - 1]} {y}{c.provisional && <Provisional days={data.maturityDays} />}</th>
+                  <td className="px-2 text-right tabular-nums">{count(c.leads)}</td>
+                  {data.stages.map((s) => (
+                    <td key={s} className="px-2 py-1 text-right tabular-nums" style={c.provisional ? { backgroundImage: 'repeating-linear-gradient(135deg, transparent 0 4px, rgba(120,120,120,.18) 4px 6px)' } : undefined}>
+                      {percent(c.stages[s].count, c.leads)}
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}</tbody>
+          </table>
+          <p className="text-muted-foreground text-xs">Porcentaje de los leads del mes que llegó a cada etapa. Las filas rayadas tienen menos de {data.maturityDays} días desde el cierre del mes: todavía pueden subir y no se comparan como caída.</p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle className="text-base">Perdidos, por motivo</CardTitle></CardHeader>
+        <CardContent>
+          <ul className="space-y-1 text-sm">{data.lost.map((r) => <li key={r.reason} className="flex justify-between gap-3"><span>{r.reason}</span><span className="text-muted-foreground tabular-nums">{count(r.people)} personas · {percent(r.people, lostTotal)}</span></li>)}</ul>
+          {!data.lost.length && <p className="text-muted-foreground text-sm">Sin personas perdidas.</p>}
+        </CardContent>
+      </Card>
+    </div>
   )
 }

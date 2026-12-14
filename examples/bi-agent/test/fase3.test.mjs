@@ -54,3 +54,12 @@ test('Google tiene dos cuentas; TikTok, LinkedIn y X una, con nombres de univers
   for (const net of ['tiktok', 'linkedin', 'x']) assert.equal(n(net), 1, net)
   assert.equal(all("SELECT COUNT(*) AS n FROM pauta_diaria WHERE account_name LIKE '%Northwind%' OR account_name LIKE '%Demo Tech%' OR account_name LIKE '%Mock Advertiser%'")[0].n, 0)
 })
+
+test('cohortes: las de menos de 45 días desde el cierre del mes se marcan provisionales y las viejas no', async () => {
+  const { cohortes } = await import('../src/lib/cohortes.mjs')
+  const c = cohortes({}, new Date('2026-12-14T12:00:00Z'))
+  assert.ok(c.cohorts.at(-1).provisional)
+  assert.ok(!c.cohorts[0].provisional)
+  assert.ok(c.cohorts.every((x, i, a) => !i || x.cohort > a[i - 1].cohort))
+  assert.ok(c.lost.length > 0)
+})
