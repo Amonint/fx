@@ -19,6 +19,8 @@ export type AdMetrics = { spend: number; impressions: number; clicks: number; pl
 export type Campaign = {
   /** null: solo existe en el CRM. */
   network: AdNetwork | 'varias' | null; networks: AdNetwork[]; name: string; match: Match
+  /** Por qué no cruza (solo campañas sin pareja). */
+  reason: string | null
   spend: number | null; impressions: number | null; clicks: number | null; platformLeads: number | null; cpl: number | null
   crmLeads: number | null; qualified: number | null; applicants: number | null; enrolled: number | null; costPerCrmLead: number | null; costPerQualified: number | null; costPerApplicant: number | null; costPerEnrollment: number | null
   adsets: (AdMetrics & { network: AdNetwork; name: string; ads: (AdMetrics & { id: string; name: string })[] })[]
@@ -26,6 +28,8 @@ export type Campaign = {
 export type Overview = {
   period: Period; previous: Range; demo: boolean
   totals: Totals; previousTotals: Totals
+  /** Cohortes de `days` días o más. `totals` solo cubre `range`; fuera de él las matrículas son provisionales. */
+  maturity: { days: number; cutoff: string; provisional: boolean; range: Range | null; totals: Totals | null }
   funnel: { leads: number; contacted: number; qualified: number; registered: number; enrolled: number; discarded: number }
   coverage: {
     spendMatched: number; spendTotal: number; leadsMatched: number; leadsTotal: number
@@ -37,6 +41,8 @@ export type Overview = {
   /** crmLeads y enrolled son null si ninguna campaña de la red cruza. */
   byNetwork: (Omit<Totals, 'crmLeads' | 'enrolled'> & { network: AdNetwork | 'varias'; name: string; spendMatched: number; crmLeads: number | null; enrolled: number | null; match: 'ambos' | 'solo_pauta' })[]
   campaigns: Campaign[]
+  /** Personas sin anuncio al que atribuirlas; no es una campaña. */
+  unattributed: { crmLeads: number; qualified: number; applicants: number; enrolled: number } | null
   /** Por fecha del lead (cohorte); solo días con datos. */
   trend: { date: string; spend: number; platformLeads: number | null; crmLeads: number; enrolled: number }[]
 }

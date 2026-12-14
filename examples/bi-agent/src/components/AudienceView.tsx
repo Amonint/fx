@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { buildBarLineOption, buildPyramidOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
+import { buildPyramidOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
 import InstagramAudienceView from './InstagramAudienceView'
 import NetworkDashboard from './NetworkDashboard'
 import { Panel } from './ui/panel'
@@ -14,7 +14,7 @@ type GeoRow = { country: string; region: string; spend: number; leads: number; r
 type PlacementRow = { placement: string; spend: number; leads: number; cpl: number; ctr: number }
 
 
-function MetaAudience({ rows, geoRows, placementRows, targetCpl }: { rows: AgeGenderRow[]; geoRows: GeoRow[]; placementRows: PlacementRow[]; targetCpl: number }) {
+function MetaAudience({ rows, placementRows, targetCpl }: { rows: AgeGenderRow[]; placementRows: PlacementRow[]; targetCpl: number }) {
   const byAge = useMemo(() => {
     const map = new Map<string, { age: string; male: number; female: number; spend: number; leads: number }>()
     for (const r of rows) {
@@ -34,19 +34,6 @@ function MetaAudience({ rows, geoRows, placementRows, targetCpl }: { rows: AgeGe
     const data = byAge.filter((a) => a.leads > 0).map((a) => ({ age: a.age, cpl: Number((a.spend / a.leads).toFixed(2)), target: targetCpl }))
     return data.length ? buildTargetBarOption([...data].reverse(), 'age', 'cpl', 'target', '', money) : null
   }, [byAge, targetCpl])
-
-  const byRegion = useMemo(() => {
-    const map = new Map<string, { region: string; spend: number; leads: number }>()
-    for (const r of geoRows) {
-      const e = map.get(r.region) ?? { region: r.region, spend: 0, leads: 0 }
-      e.spend += r.spend
-      e.leads += r.leads
-      map.set(r.region, e)
-    }
-    return [...map.values()].sort((a, b) => b.spend - a.spend).slice(0, 8)
-      .map((e) => ({ region: e.region, spend: Math.round(e.spend), cpl: e.leads ? Number((e.spend / e.leads).toFixed(2)) : 0 }))
-  }, [geoRows])
-  const geoOption = useMemo(() => (byRegion.length ? buildBarLineOption(byRegion, 'region', 'spend', 'cpl', 'Inversión', 'CPL', '') : null), [byRegion])
 
   const placementOption = useMemo(() => {
     const data = [...placementRows].filter((p) => p.leads > 0).sort((a, b) => b.spend - a.spend).slice(0, 10)
@@ -78,7 +65,6 @@ function MetaAudience({ rows, geoRows, placementRows, targetCpl }: { rows: AgeGe
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="¿Quién genera los leads?" question="Leads por rango de edad: hombres a la izquierda, mujeres a la derecha." option={pyramid} height={360} />
         <Panel title="¿Quién convierte barato?" question="CPL por edad frente al objetivo. Verde cumple, rojo lo supera." option={cplByAge} height={360} />
-        <Panel title="¿Dónde rinde más la inversión?" question="Inversión (barras) y CPL (línea) en las regiones con más gasto." option={geoOption} />
         <Panel title="¿Qué ubicaciones conviene excluir?" question="CPL por plataforma y posición (las 10 con más inversión), contra el objetivo." option={placementOption} height={440} />
       </div>
     </div>
@@ -96,7 +82,7 @@ function MetaTab({ query }: { query: string }) {
   }, [query])
   if (error) return <p role="alert" className="text-destructive text-sm">No se pudieron cargar los datos: {error}</p>
   if (!data) return <p className="text-muted-foreground text-sm">Cargando…</p>
-  return <MetaAudience rows={data.audienceBreakdown} geoRows={data.geoBreakdown} placementRows={data.placementBreakdown} targetCpl={data.targetCpl} />
+  return <MetaAudience rows={data.audienceBreakdown} placementRows={data.placementBreakdown} targetCpl={data.targetCpl} />
 }
 
 // Los seguidores son la foto de hoy: van solos, sin barras del periodo al lado.

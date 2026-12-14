@@ -62,7 +62,7 @@ export function buildHubspot(facts, today) {
     const qualifiedOn = contactedOn && rand() < 0.5 * q ? reached(addDays(contactedOn, between(0, 4))) : null
     const appliedOn = qualifiedOn && rand() < (posgrado ? 0.2 : 0.24) * (cheap ? 0.2 : Math.min(quality, 1.2)) ? reached(addDays(qualifiedOn, between(2, 18))) : null
     const admittedOn = appliedOn && rand() < 0.82 ? reached(addDays(appliedOn, between(2, 10))) : null
-    const enrolledOn = admittedOn && rand() < 0.68 ? reached(addDays(admittedOn, between(1, 20))) : null
+    const enrolledOn = admittedOn && !cheap && rand() < 0.68 ? reached(addDays(admittedOn, between(1, 20))) : null
     const lost = !appliedOn && rand() < (contactedOn ? 0.18 : 0.05)
 
     const lifecycle = enrolledOn ? 'customer' : appliedOn ? 'opportunity' : qualifiedOn ? 'marketingqualifiedlead' : 'lead'

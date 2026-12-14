@@ -4,12 +4,11 @@ import { useJson } from './AdmissionsView'
 import AlertsView from './AlertsView'
 import DemoBadge from './DemoBadge'
 import GoalsPanel from './GoalsPanel'
-import EChartFrame from './charts/EChartFrame'
+import Provisional from './Provisional'
 import { useUser } from './session'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { DailyReport } from '@/lib/dailyReport'
-import { buildDualAxisLineOption } from '@/lib/echarts-options.mjs'
-import { count, dayLabel, money, percent, when } from '@/lib/format.mjs'
+import { count, dateRange, dayLabel, money, percent, when } from '@/lib/format.mjs'
 import { periodQuery, type Overview, type Route } from '@/lib/model.mjs'
 import { useSources } from '@/lib/status'
 
@@ -32,18 +31,12 @@ function Block({ title, open: wanted, children }: { title: string; open: boolean
   )
 }
 
-function trendOption(trend: Overview['trend']) {
-  const rows = trend.map((d) => ({ Fecha: `${d.date.slice(8)}/${d.date.slice(5, 7)}`, 'Inversión (US$)': Math.round(d.spend), Matrículas: d.enrolled }))
-  const option = buildDualAxisLineOption(rows, 'Fecha', ['Inversión (US$)', 'Matrículas'])
-  return { ...option, toolbox: undefined, xAxis: { ...option.xAxis, axisLabel: { hideOverlap: true } } }
-}
-
 // Cada cifra lleva a su detalle; el periodo y la red viajan solos en el enlace.
-function Tile({ href, label, value, note, className = '' }: { href: string; label: string; value: string; note: string; className?: string }) {
+function Tile({ href, label, value, note, className = '', provisional = false }: { href: string; label: string; value: string; note: string; className?: string; provisional?: boolean }) {
   return (
     <a href={href} className={`border-border bg-surface hover:bg-subtle block rounded-xl border p-3 no-underline ${className}`}>
       <p className="text-muted-foreground text-xs">{label}</p>
-      <p className="text-foreground text-xl font-semibold tabular-nums">{value}</p>
+      <p className="text-foreground text-xl font-semibold tabular-nums">{value}{provisional && <Provisional />}</p>
       <p className="text-muted-foreground text-xs">{note}</p>
     </a>
   )
@@ -67,8 +60,7 @@ function Networks({ rows }: { rows: Overview['byNetwork'] }) {
   const items = rows.map((n) => ({
     key: n.network, name: n.name, href: `#/campanas?red=${n.network === 'varias' ? 'todas' : n.network}`,
     cells: [
-      ['Inversión', money(n.spend)], ['Leads CRM', n.crmLeads === null ? 'sin cruce' : count(n.crmLeads)], ['Matrículas', count(n.enrolled)],
-      ['Costo/matrícula', money(n.costPerEnrollment)], ['Datos al', when(sources.find((s) => s.id === n.network)?.dataThrough)],
+      ['Inversión', money(n.spend)], ['Leads CRM', n.crmLeads === null ? 'sin cruce' : count(n.crmLeads)], ['Costo/calificado', money(n.costPerQualified)], ['Matrículas*', count(n.enrolled)], ['Datos al', when(sources.find((s) => s.id === n.network)?.dataThrough)],
     ],
   }))
   return (
@@ -115,40 +107,30 @@ export default function PanelView({ route }: { route: Route }) {
       {data && <>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Tile href="#/campanas?red=todas" label="Inversión" value={money(data.totals.spend)} note={change(data.totals.spend, data.previousTotals.spend)} />
-          <Tile href="#/campanas?red=todas" label="Leads de la red" value={count(data.totals.platformLeads)} note={change(data.totals.platformLeads, data.previousTotals.platformLeads)} />
-          <Tile href="#/admisiones" label="Leads CRM" value={count(data.totals.crmLeads)} note={change(data.totals.crmLeads, data.previousTotals.crmLeads)} />
-          <Tile href="#/admisiones" label="Inscritos" value={count(data.funnel.registered)} note={`${percent(data.funnel.registered, data.funnel.leads)} de los leads CRM`} />
-          <Tile href="#/admisiones" label="Matrículas" value={count(data.totals.enrolled)} note={change(data.totals.enrolled, data.previousTotals.enrolled)} className="order-first col-span-2 lg:order-none lg:col-span-1" />
-        </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Tile href="#/datos/cruce" label="Costo por lead CRM" value={money(data.totals.costPerCrmLead)} note="solo campañas que cruzan" />
+          <Tile href="#/campanas/embudo" label="Leads CRM" value={count(data.totals.crmLeads)} note={change(data.totals.crmLeads, data.previousTotals.crmLeads)} />
+          <Tile href="#/campanas/embudo" label="Calificados" value={count(data.totals.qualified)} note={`${percent(data.totals.qualified, data.totals.crmLeads)} de los leads CRM`} />
           <Tile href="#/datos/cruce" label="Costo por lead calificado" value={money(data.totals.costPerQualified)} note="solo campañas que cruzan" />
-          <Tile href="#/datos/cruce" label="Costo por postulante" value={money(data.totals.costPerApplicant)} note="solo campañas que cruzan" />
-          <Tile href="#/datos/cruce" label="Costo por matrícula" value={money(data.totals.costPerEnrollment)} note="solo campañas que cruzan" />
+          <Tile href="#/campanas/embudo" label="Matrículas" value={count(data.totals.enrolled)} provisional={data.maturity.provisional}
+            note={data.maturity.provisional ? `cohortes con menos de ${data.maturity.days} días: pueden subir` : 'cohortes maduras'} />
         </div>
+        <Tile href="#/campanas/embudo" label={`Costo por matrícula (solo cohortes de ${data.maturity.days} días o más)`} value={money(data.maturity.totals?.costPerEnrollment)}
+          note={data.maturity.range ? `leads del ${dateRange(data.maturity.range)}; sin comparar con otro periodo` : `ningún lead del periodo tiene ${data.maturity.days} días todavía`} />
         <Coverage coverage={data.coverage} />
         <Networks rows={data.byNetwork} />
+        <p className="text-muted-foreground text-xs">* Las matrículas de cohortes con menos de {data.maturity.days} días son provisionales: todavía pueden subir.</p>
       </>}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="min-w-0 lg:col-span-2">
-          <CardHeader><CardTitle className="text-base">Inversión y matrículas por fecha de ingreso del lead</CardTitle></CardHeader>
-          <CardContent>{data?.trend.length
-            ? <EChartFrame option={trendOption(data.trend) as never} height={280} />
-            : <p className="text-muted-foreground text-sm">{data ? 'Sin datos en este periodo.' : '—'}</p>}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-base">Qué hacer hoy</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            {r?.recommendations.map((a) => (
-              <a key={a.text} href={a.href} className="border-border hover:bg-subtle flex items-start gap-2 rounded-lg border p-3 text-sm no-underline">
-                <span className="text-foreground flex-1">{a.text}</span><ArrowRight className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-              </a>
-            ))}
-            {r && !r.recommendations.length && <p className="text-muted-foreground text-sm">Nada que hacer con estos datos.</p>}
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader><CardTitle className="text-base">Qué hacer hoy</CardTitle></CardHeader>
+        <CardContent className="grid gap-2 md:grid-cols-3">
+          {r?.recommendations.map((a) => (
+            <a key={a.text} href={a.href} className="border-border hover:bg-subtle flex items-start gap-2 rounded-lg border p-3 text-sm no-underline">
+              <span className="text-foreground flex-1">{a.text}</span><ArrowRight className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+            </a>
+          ))}
+          {r && !r.recommendations.length && <p className="text-muted-foreground text-sm">Nada que hacer con estos datos.</p>}
+        </CardContent>
+      </Card>
 
       <Block title={`Alertas${r ? ` (${r.alertCount})` : ''}`} open={route.section === 'alertas'}><AlertsView /></Block>
       {user?.role !== 'viewer' && <Block title="Metas y ritmo" open={false}><GoalsPanel /></Block>}

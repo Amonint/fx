@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { buildDualAxisLineOption, buildQuadrantScatterOption, buildRankingHeatmapOption, buildTargetBarOption } from '../lib/echarts-options.mjs'
+import { buildQuadrantScatterOption, buildRankingHeatmapOption } from '../lib/echarts-options.mjs'
 import AdvancedView from './AdvancedView'
-import NetworkDashboard from './NetworkDashboard'
 import { Panel } from './ui/panel'
 import RecordsTable from './RecordsTable'
 import { Button } from '@/components/ui/button'
@@ -29,32 +28,16 @@ const RANKING: [keyof Row, string][] = [
 
 function MetaCreatives({
   rows,
-  weekly,
   selectedAdId,
   onSelectAd,
 }: {
   rows: Row[]
-  weekly: { week: string; frequency: number; ctr: number }[]
   selectedAdId?: string
   onSelectAd?: (adId?: string) => void
 }) {
   const withLeads = useMemo(() => rows.filter((r) => r.leads > 0), [rows])
 
   const scatterOption = useMemo(() => (withLeads.length ? buildQuadrantScatterOption(withLeads, '') : null), [withLeads])
-
-  const extremesOption = useMemo(() => {
-    if (withLeads.length < 2) return null
-    const sorted = [...withLeads].sort((a, b) => a.cpl - b.cpl)
-    const pick = [...sorted.slice(0, 5), ...sorted.slice(-5)]
-    const unique = [...new Map(pick.map((r) => [r.adId, r])).values()].map((r) => ({ ...r, adName: `${r.adName} · ${r.campaignName.replace(/^Leads_|^Retargeting_/, '')}`, cpl: Number(r.cpl.toFixed(2)) }))
-    return buildTargetBarOption(unique, 'adName', 'cpl', 'targetCpl', '', (v: number) => money(v))
-  }, [withLeads])
-
-  const fatigueOption = useMemo(() => {
-    if (weekly.length < 2) return null
-    const data = weekly.map((w) => ({ week: w.week, Frecuencia: Number(w.frequency.toFixed(2)), 'CTR %': Number(w.ctr.toFixed(2)) }))
-    return buildDualAxisLineOption(data, 'week', ['Frecuencia', 'CTR %'], '')
-  }, [weekly])
 
   const rankingOption = useMemo(() => {
     const ranked = rows.filter((r) => r.quality_ranking)
@@ -77,8 +60,6 @@ function MetaCreatives({
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="¿Qué anuncios cumplen el CPL objetivo?" question="Inversión contra CPL. Verde cumple el objetivo, amarillo hasta +30%, rojo lo supera. Líneas: objetivo y mediana de inversión." option={scatterOption} />
-        <Panel title="¿Quiénes son los 5 mejores y 5 peores?" question="CPL por anuncio contra el objetivo de su campaña." option={extremesOption} />
-        <Panel title="¿Hay desgaste de la creatividad?" question="Frecuencia al alza con CTR a la baja indica fatiga (serie semanal)." option={fatigueOption} />
         <Panel title="¿Cómo califica Meta a cada anuncio?" question="Calidad, interacción y conversión frente a competidores." option={rankingOption} height={Math.max(320, rows.length * 26 + 90)} />
       </div>
       <RecordsTable
@@ -109,7 +90,7 @@ function MetaTab({ period }: { period: { since: string; until: string } }) {
   if (!data) return <p className="text-muted-foreground text-sm">Cargando…</p>
   return (
     <>
-      <MetaCreatives rows={data.creativeRanking} weekly={data.weekly} selectedAdId={adId} onSelectAd={setAdId} />
+      <MetaCreatives rows={data.creativeRanking} selectedAdId={adId} onSelectAd={setAdId} />
       {adId && <AdvancedView targeting={data.adTargeting} adAudience={data.adAudience} adGeo={data.adGeo} adPlatform={data.adPlatform} adTimeseries={data.adTimeseries} />}
     </>
   )
@@ -128,7 +109,7 @@ export default function CreativityTab({ query, red }: { query: string; red?: str
   return (
     <section className="space-y-4">
       <Card>
-        <CardHeader><CardTitle className="text-base">Anuncios ({ads.length})</CardTitle><CardDescription>Ordenados por inversión. El CRM solo registra la campaña, así que aquí no hay matrículas.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-base">Anuncios ({ads.length})</CardTitle><CardDescription>Ordenados por inversión. Los leads del CRM por anuncio están en Pauta en redes.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           <Table>
             <TableHeader><TableRow>{COLUMNS.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
@@ -142,7 +123,6 @@ export default function CreativityTab({ query, red }: { query: string; red?: str
           {!ads.length && <p className="text-muted-foreground text-sm">Sin anuncios en este periodo.</p>}
         </CardContent>
       </Card>
-      {red === 'x' && <NetworkDashboard network="x" tabs={['video']} query={query} />}
     </section>
   )
 }

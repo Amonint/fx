@@ -75,12 +75,13 @@ function CrossView({ query }: { query: Query }) {
               )}
             </CardContent>
           </Card>
-          <Unmatched title={`Pauta sin CRM (${pauta.length})`} description={`${money(cover.spendTotal - cover.spendMatched)} invertidos sin ningún lead con ese nombre.`} rows={pauta}
-            detail={(c) => `${networkNames(c)} · sin leads en el CRM`}
-            columns={[{ label: 'Red', value: networkNames, wide: true }, { label: 'Inversión', value: (c) => money(c.spend) }, { label: 'Motivo', value: () => 'Sin leads en el CRM con este nombre', wide: true }]} />
-          <Unmatched title={`CRM sin pauta (${crm.length})`} description={`${count(cover.leadsTotal - cover.leadsMatched)} leads sin inversión con ese nombre.`} rows={crm}
+          <Unmatched title={`Pauta sin CRM (${pauta.length})`} description={`${money(cover.spendTotal - cover.spendMatched)} invertidos en campañas sin ningún lead del CRM.`} rows={pauta}
+            detail={(c) => `${networkNames(c)} · ${c.reason ?? ''}`}
+            columns={[{ label: 'Red', value: networkNames, wide: true }, { label: 'Inversión', value: (c) => money(c.spend) }, { label: 'Motivo', value: (c) => c.reason ?? '', wide: true }]} />
+          <Unmatched title={`CRM sin pauta (${crm.length})`} description="Campañas propias del CRM, sin inversión en redes." rows={crm}
             detail={(c) => `${count(c.enrolled)} matrículas · sin inversión en pauta`}
-            columns={[{ label: 'Leads CRM', value: (c) => count(c.crmLeads) }, { label: 'Matrículas', value: (c) => count(c.enrolled), wide: true }, { label: 'Motivo', value: () => 'Sin inversión en pauta con este nombre', wide: true }]} />
+            columns={[{ label: 'Leads CRM', value: (c) => count(c.crmLeads) }, { label: 'Matrículas', value: (c) => count(c.enrolled), wide: true }, { label: 'Motivo', value: (c) => c.reason ?? '', wide: true }]} />
+          {data.unattributed && <p className="text-muted-foreground text-sm">Aparte: {count(data.unattributed.crmLeads)} leads no tienen anuncio al que atribuirlos (offline, tráfico directo o sin identificadores). No son una campaña.</p>}
         </>
       )}
     </section>

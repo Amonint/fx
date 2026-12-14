@@ -3,7 +3,9 @@ import { crossPautaCrm } from './crm.mjs'
 import { openDatabase, scopePauta } from './database.mjs'
 import { cost } from './metrics.mjs'
 import { NETWORK_NAMES } from './model.mjs'
-import { previousPeriod, resolveDatePreset, resolvePeriod } from './period.mjs'
+import { addDays, ecuadorToday, previousPeriod, resolveDatePreset, resolvePeriod } from './period.mjs'
+import { MATURITY_DAYS } from './universidad.mjs'
+import { UNATTRIBUTED } from './ingest.mjs'
 import { getFreshness } from './syncState.mjs'
 
 const DIMENSIONS = ['zona', 'ciudad', 'centro', 'carrera']
@@ -54,7 +56,18 @@ function totalsOf(rows) {
 
 // Campañas del periodo. La red de cada una se decide con todas sus redes visibles, antes de filtrar:
 // el CRM no sabe de redes, así que una campaña compartida entra entera o no entra.
+function reasonFor(c, dim) {
+  if (c.match === 'solo_crm') return 'Campaña propia del CRM, sin inversión en redes: no hay un anuncio al que atribuirla.'
+  if (c.match !== 'solo_pauta') return null
+  if (dim?.objetivo && dim.objetivo !== 'leads') return `Objetivo de ${dim.objetivo}: no tiene formulario, por eso no genera leads en el CRM.`
+  if (c.platform_leads == null) return 'La red no reporta leads y el CRM no trae el ID de esta campaña.'
+  return 'Ningún lead del CRM trae el ID de esta campaña.'
+}
+
 function campaignsOf(range, networks) {
+  const db = openDatabase()
+  let dims
+  try { dims = new Map(db.prepare('SELECT campaign_name_raw AS name, MIN(objetivo) AS objetivo FROM dim_campaign GROUP BY campaign_name_raw').all().map((r) => [r.name, r])) } finally { db.close() }
   return crossPautaCrm(range)
     .map((r) => ({ ...r, list: r.networks?.split(',').sort() ?? [] }))
     .filter((r) => !networks || r.list.some((n) => networks.includes(n)))
@@ -63,7 +76,7 @@ function campaignsOf(range, networks) {
       spend: r.spend, impressions: r.impressions, clicks: r.clicks, platformLeads: r.platform_leads, cpl: r.cpl,
       crmLeads: r.crm_leads, qualified: r.qualified, applicants: r.applicants, enrolled: r.enrollments,
       costPerCrmLead: r.cost_per_crm_lead, costPerQualified: r.cost_per_qualified, costPerApplicant: r.cost_per_applicant, costPerEnrollment: r.cost_per_enrollment,
-      match: r.match, atribuible: Boolean(r.atribuible), stages: { contacted: r.contacted, discarded: r.discarded, weak: r.weak_matches, unattributed: r.unattributed },
+      match: r.match, reason: reasonFor(r, dims.get(r.campaign_name)), atribuible: Boolean(r.atribuible), stages: { contacted: r.contacted, discarded: r.discarded, weak: r.weak_matches, unattributed: r.unattributed },
     }))
 }
 
@@ -128,6 +141,14 @@ function untraceable(range, networks) {
   }
 }
 
+// Madurez de cohorte: solo los leads de hace MATURITY_DAYS o más pueden darse por cerrados. Las matrículas y el
+// costo por matrícula de una cohorte más joven son provisionales y nunca se comparan como caída.
+export function maturityOf(period, totalsFor, now = new Date()) {
+  const cutoff = addDays(ecuadorToday(now), -MATURITY_DAYS)
+  const range = period.since <= cutoff ? { since: period.since, until: period.until < cutoff ? period.until : cutoff } : null
+  return { days: MATURITY_DAYS, cutoff, provisional: period.until > cutoff, range, totals: range ? totalsFor(range) : null }
+}
+
 export function overview({ periodo, since, until, red } = {}, now = new Date()) {
   const period = resolvePeriod(periodo, { since, until }, now)
   const previous = previousPeriod(period)
@@ -139,9 +160,12 @@ export function overview({ periodo, since, until, red } = {}, now = new Date()) 
   const matched = campaigns.filter((c) => c.atribuible)
   const stage = (key) => campaigns.reduce((total, c) => total + (c.stages[key] ?? 0), 0)
   const totals = totalsOf(campaigns)
+  const detail = addDetail(campaigns, { since: period.since, until: period.until })
+  const unattributed = campaigns.find((c) => c.name === UNATTRIBUTED) ?? {}
   return {
     period, previous, demo: getFreshness().sources.some((s) => s.demo),
     totals, previousTotals: totalsOf(campaignsOf(previous, networks)),
+    maturity: maturityOf(period, (range) => totalsOf(campaignsOf(range, networks)), now),
     funnel: { leads: totals.crmLeads, contacted: stage('contacted'), qualified: totals.qualified, registered: totals.applicants, enrolled: totals.enrolled, discarded: stage('discarded') },
     coverage: {
       spendMatched: sum(matched, 'spend'), spendTotal: totals.spend, leadsMatched: sum(matched, 'crmLeads'), leadsTotal: totals.crmLeads,
@@ -149,6 +173,9 @@ export function overview({ periodo, since, until, red } = {}, now = new Date()) 
       untraceable: untraceable({ since: period.since, until: period.until }, networks),
     },
     byNetwork: byNetworkOf(campaigns),
-    ...addDetail(campaigns, { since: period.since, until: period.until }),
+    ...detail,
+    // «Sin atribución» no es una campaña: son personas sin anuncio al que atribuirlas (offline, directo o sin identificadores).
+    campaigns: detail.campaigns.filter((c) => c.name !== UNATTRIBUTED),
+    unattributed: detail.campaigns.find((c) => c.name === UNATTRIBUTED) ? { crmLeads: unattributed.crmLeads, qualified: unattributed.qualified, applicants: unattributed.applicants, enrolled: unattributed.enrolled } : null,
   }
 }

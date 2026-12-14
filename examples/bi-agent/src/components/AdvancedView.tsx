@@ -88,24 +88,6 @@ export default function AdvancedView({
     return buildOption({ chart: 'horizontal-bar', rows, xKey: 'label', yKeys: ['Inversión'], title: 'Inversión del anuncio por región' })
   }, [adGeo])
 
-  const cumulativeAdSpendOption = useMemo(() => {
-    if (!adTimeseries.length) return null
-    let running = 0
-    const rows = [...adTimeseries].sort((a, b) => a.date.localeCompare(b.date)).map((row) => {
-      running += row.spend
-      return { date: row.date, 'Inversión acumulada': Math.round(running) }
-    })
-    return buildOption({ chart: 'area', rows, xKey: 'date', yKeys: ['Inversión acumulada'], title: 'Inversión acumulada del anuncio' })
-  }, [adTimeseries])
-
-  const reachByCityPieOption = useMemo(() => {
-    if (!adGeo.length) return null
-    const map = new Map<string, number>()
-    for (const row of adGeo) map.set(row.region, (map.get(row.region) || 0) + row.reach)
-    const rows = [...map.entries()].map(([region, reach]) => ({ region, Alcance: reach }))
-    return buildOption({ chart: 'pie', rows, xKey: 'region', yKeys: ['Alcance'], title: 'Participación de alcance por región' })
-  }, [adGeo])
-
   return (
     <div className="space-y-6">
       {targeting && (
@@ -157,13 +139,6 @@ export default function AdvancedView({
         <div className="grid gap-4 lg:grid-cols-2">
           <Card><CardContent><EChartFrame option={audienceOption} height={320} /></CardContent></Card>
           <Card><CardContent>{geoOption ? <EChartFrame option={geoOption} height={320} /> : <p className="text-muted-foreground">Sin datos geográficos.</p>}</CardContent></Card>
-        </div>
-      )}
-
-      {(cumulativeAdSpendOption || reachByCityPieOption) && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card><CardContent>{cumulativeAdSpendOption && <EChartFrame option={cumulativeAdSpendOption} height={320} />}</CardContent></Card>
-          <Card><CardContent>{reachByCityPieOption && <EChartFrame option={reachByCityPieOption} height={320} />}</CardContent></Card>
         </div>
       )}
 

@@ -1,6 +1,6 @@
 // Pestaña Rendimiento: todas las cifras salen de /api/overview, sin recalcular métricas en el navegador.
 import { useMemo, useState } from 'react'
-import { buildDualAxisLineOption, buildHorizontalBarOption } from '../lib/echarts-options.mjs'
+import { buildDualAxisLineOption } from '../lib/echarts-options.mjs'
 import EChartFrame from './charts/EChartFrame'
 import { inputClass } from './session'
 import { Panel, showDetail } from './ui/panel'
@@ -18,11 +18,9 @@ const MATCH: Record<Match, string> = { ambos: 'Cruzada', solo_pauta: 'Sin CRM', 
 const network = (c: Campaign) => (c.network === 'varias' ? 'Varias redes' : c.network ? networkNames[c.network] : '—')
 const MatchBadge = ({ match }: { match: Match }) => <Badge variant={match === 'ambos' ? 'secondary' : 'outline'}>{MATCH[match]}</Badge>
 
-const narrowAxis = <T extends object>(option: T) => ({ ...option, xAxis: { type: 'value', splitNumber: 2, axisLabel: { hideOverlap: true } } })
-
 const KPIS: [keyof Totals, string, (v: number | null) => string][] = [
   ['spend', 'Inversión', (v) => money(v)], ['platformLeads', 'Leads de la red', count], ['crmLeads', 'Leads CRM', count],
-  ['enrolled', 'Matrículas', count], ['costPerCrmLead', 'Costo por lead CRM', (v) => money(v)], ['costPerEnrollment', 'Costo por matrícula', (v) => money(v)],
+  ['qualified', 'Calificados', count], ['costPerCrmLead', 'Costo por lead CRM', (v) => money(v)], ['costPerQualified', 'Costo por lead calificado', (v) => money(v)],
 ]
 const change = (now: number | null, before: number | null) => (now === null || !before ? 'sin periodo anterior comparable' : `${now >= before ? '▲' : '▼'} ${percent(Math.abs(now - before), before)} vs. periodo anterior`)
 
@@ -40,14 +38,13 @@ function CampaignPanel({ campaign, query, period, onClose }: { campaign: Campaig
           <DialogDescription>{network(campaign)} · {dateRange(period)} · {MATCH[campaign.match]}</DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-2 gap-3 text-sm">
-          {([['Inversión', money(campaign.spend)], ['CPL de la red', money(campaign.cpl)], ['Leads CRM', count(campaign.crmLeads)], ['Matrículas', count(campaign.enrolled)], ['Costo por lead CRM', money(campaign.costPerCrmLead)], ['Costo por matrícula', money(campaign.costPerEnrollment)]] as const)
+          {([['Inversión', money(campaign.spend)], ['CPL de la red', money(campaign.cpl)], ['Leads CRM', count(campaign.crmLeads)], ['Calificados', count(campaign.qualified)], ['Costo por lead CRM', money(campaign.costPerCrmLead)], ['Costo por calificado', money(campaign.costPerQualified)]] as const)
             .map(([term, value]) => <div key={term}><dt className="text-muted-foreground text-xs">{term}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}
         </dl>
         <a href={`#/asistente?pregunta=${encodeURIComponent(question)}`} className="bg-primary text-primary-foreground justify-self-start rounded-md px-3 py-2 text-sm font-medium">Preguntar al asistente</a>
         <h3 className="text-sm font-medium">Tendencia diaria</h3>
         {error ? <p role="alert" className="text-destructive text-sm">{error}</p> : option ? <EChartFrame option={option as never} height={240} /> : <p className="text-muted-foreground text-sm">{data ? 'Sin datos en el periodo.' : 'Cargando…'}</p>}
         <h3 className="text-sm font-medium">Conjuntos y anuncios</h3>
-        <p className="text-muted-foreground -mt-3 text-xs">El CRM solo registra la campaña: aquí no hay leads CRM ni matrículas.</p>
         {campaign.adsets.map((set) => (
           <div key={`${set.network}|${set.name}`} className="border-border rounded-lg border text-sm">
             <p className="bg-subtle flex justify-between gap-2 px-3 py-2 font-medium"><span className="min-w-0 break-words">{set.name}</span><span className="shrink-0 tabular-nums">{money(set.spend)}</span></p>
@@ -66,8 +63,6 @@ export default function DashboardView({ query, red, match }: { query: string; re
   const [open, setOpen] = useState<string | null>(null)
 
   const trend = useMemo(() => (data?.trend.length ? buildDualAxisLineOption(data.trend.map((d) => ({ date: d.date, 'Inversión (US$)': Math.round(d.spend), 'Leads CRM': d.crmLeads })), 'date', ['Inversión (US$)', 'Leads CRM']) : null), [data])
-  // En móvil los números del eje se montan: pocos cortes y sin etiquetas solapadas.
-  const byNetwork = useMemo(() => (!red && data?.byNetwork.length ? narrowAxis(buildHorizontalBarOption([...data.byNetwork].reverse().map((n) => ({ red: n.name, 'Inversión (US$)': Math.round(n.spend) })), 'red', ['Inversión (US$)'])) : null), [data, red])
 
   if (error) return <p role="alert" className="text-destructive text-sm">No se pudieron cargar los datos: {error}</p>
   if (!data) return <p className="text-muted-foreground text-sm">Cargando…</p>
@@ -95,13 +90,11 @@ export default function DashboardView({ query, red, match }: { query: string; re
         ))}
       </div>
       <p className="text-muted-foreground text-xs">
-        Cruzan con el CRM {money(coverage.spendMatched)} de {money(coverage.spendTotal)} ({percent(coverage.spendMatched, coverage.spendTotal)}). Los costos usan solo esas campañas.
+        Las matrículas y su costo están en Admisiones y el Panel, con las cohortes de {data.maturity.days} días o más. Cruzan con el CRM {money(coverage.spendMatched)} de {money(coverage.spendTotal)} ({percent(coverage.spendMatched, coverage.spendTotal)}). Los costos usan solo esas campañas.
         {red && data.campaigns.some((c) => c.network === 'varias') && ' Las campañas presentes en varias redes se cuentan completas.'}
       </p>
-      <div className={cn('grid gap-4', byNetwork && 'lg:grid-cols-2')}>
-        <Panel title="¿Cómo van la inversión y los leads?" question="Por día; los leads CRM por fecha de ingreso." option={trend} height={280} />
-        {byNetwork && <Panel title="¿Dónde se invierte?" question="Inversión por red en el mismo periodo." option={byNetwork} height={280} />}
-      </div>
+      <Panel title="¿Cómo van la inversión y los leads?" question="Por día; los leads CRM por fecha de ingreso." option={trend} height={280} />
+      {data.unattributed && <p className="text-muted-foreground text-xs">{count(data.unattributed.crmLeads)} leads del CRM no tienen anuncio al que atribuirlos (offline, tráfico directo o sin identificadores). No son una campaña: el detalle está en <a className="text-primary underline" href="#/datos/cruce">Datos › Cruce</a>.</p>}
 
       <Card id="campanas-lista" tabIndex={-1} className="scroll-mt-28">
         <CardHeader><CardTitle className="text-base">Campañas ({rows.length})</CardTitle><CardDescription>Toca una campaña para ver su tendencia y anuncios.</CardDescription></CardHeader>
@@ -119,20 +112,20 @@ export default function DashboardView({ query, red, match }: { query: string; re
               <li key={c.name} className="border-border space-y-1 rounded-lg border p-3 text-sm">
                 <div className="flex items-start justify-between gap-2">{name(c)}<MatchBadge match={c.match} /></div>
                 <p className="text-muted-foreground text-xs">{network(c)} · {money(c.spend)} · CPL {money(c.cpl)}</p>
-                <p className="text-xs tabular-nums">Leads CRM {count(c.crmLeads)} · Matrículas {count(c.enrolled)} · Costo/mat. {money(c.costPerEnrollment)}</p>
+                <p className="text-xs tabular-nums">Leads CRM {count(c.crmLeads)} · Calificados {count(c.qualified)} · Costo/calif. {money(c.costPerQualified)}</p>
               </li>
             ))}
           </ul>
           {rows.length > 0 && (
             <div className="hidden md:block">
               <Table>
-                <TableHeader><TableRow>{['Campaña', 'Red', 'Inversión', 'CPL', 'Leads CRM', 'Matrículas', 'Costo/mat.', 'Cruce'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+                <TableHeader><TableRow>{['Campaña', 'Red', 'Inversión', 'CPL', 'Leads CRM', 'Calificados', 'Costo/calif.', 'Cruce'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
                 <TableBody>
                   {rows.map((c) => (
                     <TableRow key={c.name}>
                       <TableCell className="whitespace-normal">{name(c)}</TableCell>
                       <TableCell>{network(c)}</TableCell>
-                      {[money(c.spend), money(c.cpl), count(c.crmLeads), count(c.enrolled), money(c.costPerEnrollment)].map((v, i) => <TableCell key={i} className="tabular-nums">{v}</TableCell>)}
+                      {[money(c.spend), money(c.cpl), count(c.crmLeads), count(c.qualified), money(c.costPerQualified)].map((v, i) => <TableCell key={i} className="tabular-nums">{v}</TableCell>)}
                       <TableCell><MatchBadge match={c.match} /></TableCell>
                     </TableRow>
                   ))}
