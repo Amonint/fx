@@ -10,8 +10,10 @@ test('redes consistentes entre model y frontend-mapping; la red es un filtro de 
   const mapping = read('docs/api-contracts/frontend-mapping.md')
   assert.deepEqual(Object.keys(NETWORK_NAMES), NETWORKS)
   for (const n of NETWORKS) {
-    assert.equal(canonicalHash(`#/reportes/${n}`), `#/campanas?red=${n}&periodo=last_90d`)
-    assert.ok(mapping.includes(`#/campanas?red=${n}`), `frontend-mapping sin ${n}`)
+    // Instagram es orgánico: vive en #/organico y no es un filtro de la pauta.
+    const target = n === 'instagram' ? '#/organico' : `#/campanas?red=${n}`
+    assert.equal(canonicalHash(`#/reportes/${n}`), n === 'instagram' ? '#/organico' : `${target}&periodo=last_90d`)
+    assert.ok(mapping.includes(target), `frontend-mapping sin ${n}`)
   }
 })
 

@@ -14,6 +14,7 @@ import { paramsOf, PATH_KEYS, SIN, LEVELS, type Breakdown, type Crumb, type Leve
 import { type Route } from '@/lib/model.mjs'
 import { PROGRAMS } from '@/lib/universidad.mjs'
 import { useJson } from '@/lib/useApi'
+import AlertsView from './AlertsView'
 import { networkNames, setQuery } from '@/lib/useHashRoute'
 import { cn } from '@/lib/utils'
 
@@ -94,6 +95,9 @@ export default function PautaView({ route, can }: { route: Route; can: (network:
   const common = paramsOf(q, SHARED)
   const url = vista === 'lead' ? null : `/api/desglose?vista=${vista}&${common}`
   const { data, error } = useJson<Breakdown>(url)
+  // La vista de leads no carga el desglose: la ruta se pide aparte para que el breadcrumb refleje el filtro activo.
+  const leadCrumbs = useJson<{ crumbs: Crumb[] }>(vista === 'lead' ? `/api/leads?${common}&limite=1` : null)
+  const crumbs = data?.crumbs ?? leadCrumbs.data?.crumbs ?? []
   const accounts = useJson<Breakdown>(q.red ? `/api/desglose?vista=cuenta&${paramsOf(q, ['periodo', 'since', 'until', 'red', 'base'])}` : null)
   const single = Boolean(q.red)
   const columns = COLUMNS.filter((c) => !c.single || single)
@@ -169,7 +173,11 @@ export default function PautaView({ route, can }: { route: Route; can: (network:
         {vista !== 'lead' && <input type="search" aria-label="Buscar en la tabla" placeholder="Buscar" className={cn(inputClass, 'h-8 w-40')} value={search} onChange={(e) => setSearch(e.target.value)} />}
         <a href={`#/asistente?pregunta=${encodeURIComponent(question)}`} className="bg-primary text-primary-foreground ml-auto rounded-md px-3 py-1.5 text-sm font-medium">Preguntar</a>
       </div>
-      <Crumbs crumbs={data?.crumbs ?? []} vista={vista} />
+      <details open={route.section === 'alertas'} className="border-border bg-surface rounded-xl border">
+        <summary className="text-foreground cursor-pointer px-4 py-2 text-sm font-semibold">Alertas de pauta: CPL sobre umbral y gasto sin leads</summary>
+        <div className="px-4 pb-3"><AlertsView only={['cpl', 'sin_leads']} /></div>
+      </details>
+      <Crumbs crumbs={crumbs} vista={vista} />
       <div role="group" aria-label="Nivel de la tabla" className="flex flex-wrap gap-1">
         {LEVELS.map(([level, text]) => (
           <button key={level} type="button" aria-pressed={vista === level} onClick={() => setQuery({ vista: level, ad: undefined, lead: undefined, pagina: undefined })}

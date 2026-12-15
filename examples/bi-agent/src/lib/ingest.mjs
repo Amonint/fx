@@ -4,7 +4,7 @@ import { NORMALIZE } from './connectors.mjs'
 import { addDays, daysBetween } from './today.mjs'
 import {
   ATTRIBUTION_WINDOW_DAYS, CAMPAIGN_MAP, CENTERS, CONTACTED_STATUS, INVALID_EMAIL, MATURITY_DAYS, PIPELINE, PROGRAMS,
-  CRM_CAMPAIGNS, QUALIFIED_LIFECYCLE, STAGE_OF, periodFor,
+  CRM_CAMPAIGNS, GOAL_DIMENSIONS, QUALIFIED_LIFECYCLE, STAGE_OF, periodFor,
 } from './universidad.mjs'
 
 export const UNATTRIBUTED = 'Sin atribución'
@@ -164,6 +164,7 @@ export function loadModel(db, { ads, hubspot, today }) {
     CREATE TABLE dim_programa (programa_id TEXT PRIMARY KEY, programa TEXT NOT NULL, nivel TEXT NOT NULL, modalidad TEXT NOT NULL, facultad TEXT NOT NULL);
     CREATE TABLE dim_centro (centro TEXT PRIMARY KEY, ciudad TEXT NOT NULL, zona INTEGER NOT NULL);
     CREATE TABLE dim_periodo (periodo TEXT PRIMARY KEY, apertura TEXT NOT NULL, cierre TEXT NOT NULL, meta_matriculas INTEGER NOT NULL, presupuesto REAL NOT NULL);
+    CREATE TABLE dim_meta (periodo TEXT NOT NULL, dimension TEXT NOT NULL, valor TEXT NOT NULL, objetivo REAL NOT NULL, PRIMARY KEY (periodo, dimension, valor));
     CREATE TABLE contact_id_alias (old_id TEXT PRIMARY KEY, contact_id TEXT NOT NULL);
   `)
   db.exec('BEGIN')
@@ -194,6 +195,7 @@ export function loadModel(db, { ads, hubspot, today }) {
   insert(db, 'dim_centro', CENTERS, ['centro', 'ciudad', 'zona'])
   const periods = new Map([-365, -183, 0, 183].map((offset) => periodFor(addDays(today, offset))).map((p) => [p.periodo, p]))
   insert(db, 'dim_periodo', [...periods.values()].map((p) => ({ ...p, meta_matriculas: p.metaMatriculas })), ['periodo', 'apertura', 'cierre', 'meta_matriculas', 'presupuesto'])
+  insert(db, 'dim_meta', [...periods.values()].flatMap((p) => Object.entries(GOAL_DIMENSIONS).flatMap(([dimension, d]) => Object.entries(d.shares).map(([valor, share]) => ({ periodo: p.periodo, dimension, valor, objetivo: Math.round(p.metaMatriculas * share * 10) / 10 })))), ['periodo', 'dimension', 'valor', 'objetivo'])
   db.exec('CREATE INDEX ix_crm_leads ON crm_leads (date, campaign_name)')
   db.exec('COMMIT')
 }

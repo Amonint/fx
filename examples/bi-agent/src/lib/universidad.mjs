@@ -90,3 +90,18 @@ export const CRM_CAMPAIGNS = [
 export const ADVISORS = ['Carolina Mena', 'Diego Paredes', 'Lucía Andrade', 'Marcelo Vera', 'Sofía Cedeño', 'Patricio Naranjo']
 export const LOSS_REASONS = ['No contesta', 'Eligió otra universidad', 'Motivo económico', 'Horario incompatible', 'Programa no ofrecido']
 export const FORMS = ['Formulario de la página de destino', 'Formulario instantáneo de la red', 'Formulario de beca']
+
+// Etiquetas que ve la interfaz: la métrica final del embudo y el nombre de cada etapa vienen de aquí, no de los componentes.
+export const LABELS = {
+  final: { plural: 'Matrículas', singular: 'matrícula', perPerson: 'Costo por matrícula' },
+  stages: { leads: 'Leads', contacted: 'Contactados', qualified: 'Calificados', applied: 'Postulantes', admitted: 'Admitidos', enrolled: 'Matriculados' },
+}
+
+// Metas de la métrica final por dimensión (tabla dim_meta). `column` es una columna de crm_leads; `shares` reparte la meta
+// institucional de cada periodo entre los valores. Agregar una dimensión es agregar una entrada.
+const levelShare = { grado: 0.8, posgrado: 0.2 }
+const byLevel = (nivel) => PROGRAMS.filter((p) => p.nivel === nivel)
+export const GOAL_DIMENSIONS = {
+  nivel: { label: 'Nivel', column: 'nivel', shares: levelShare },
+  carrera: { label: 'Programa', column: 'carrera', shares: Object.fromEntries(PROGRAMS.map((p) => [p.programa, levelShare[p.nivel] / byLevel(p.nivel).length])) },
+}

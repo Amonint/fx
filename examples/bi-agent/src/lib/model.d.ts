@@ -1,6 +1,6 @@
 import type { Period, Range } from './period'
 
-export type AreaId = 'panel' | 'campanas' | 'asistente' | 'datos' | 'ajustes'
+export type AreaId = 'panel' | 'campanas' | 'organico' | 'asistente' | 'datos' | 'ajustes'
 export type Query = Record<string, string | undefined>
 export type Route = { area: AreaId; section?: string; sub?: string; query: Query }
 export const NETWORK_NAMES: Record<'meta' | 'google' | 'instagram' | 'tiktok' | 'linkedin' | 'x', string>
@@ -43,7 +43,9 @@ export type Overview = {
   /** Periodo académico en curso: meta y presupuesto contra lo real por semana. */
   pace: { periodo: string; apertura: string; cierre: string; through: string; goal: number; budget: number; spend: number; enrolled: number; budgetToDate: number; goalToDate: number
     weeks: { week: number; until: string; spend: number; enrolled: number; budgetToDate: number; goalToDate: number }[] } | null
-  byLevel: { nivel: 'grado' | 'posgrado'; programa: string; leads: number; qualified: number; mature: number; enrolledMature: number; enrolled: number }[]
+  /** Metas de la métrica final por dimensión (dim_meta): el valor y su etiqueta salen de los datos. */
+  goals: { dimension: string; label: string; valor: string; objetivo: number; actual: number; esperado: number }[]
+  labels: { final: { plural: string; singular: string; perPerson: string }; stages: Record<string, string> }
   campaigns: Campaign[]
   /** Personas sin anuncio al que atribuirlas; no es una campaña. */
   unattributed: { crmLeads: number; qualified: number; applicants: number; enrolled: number } | null

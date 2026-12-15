@@ -10,7 +10,7 @@
 | `red` | `meta`, `google`, `tiktok`, `linkedin` o `x`; en Campañas, además `instagram`. Se conserva al navegar y `red=todas` lo quita. Panel, Admisiones y Datos › Cruce muestran todas las redes y lo avisan en pantalla. |
 | `pregunta` | Pregunta que otra pantalla deja escrita en el Asistente (`#/asistente?pregunta=...`). |
 
-Filtro por red: `#/campanas?red=meta`, `#/campanas?red=google` (pauta de búsqueda y display; no es red social), `#/campanas?red=instagram`, `#/campanas?red=tiktok`, `#/campanas?red=linkedin` y `#/campanas?red=x`.
+Filtro por red: `#/campanas?red=meta`, `#/campanas?red=google` (pauta de búsqueda y display; no es red social), `#/organico` (Instagram es orgánico, fuera de la pauta; se llega desde Datos › Fuentes), `#/campanas?red=tiktok`, `#/campanas?red=linkedin` y `#/campanas?red=x`.
 
 ## Pantallas y API
 

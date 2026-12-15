@@ -32,8 +32,8 @@ export function panelActions({ campaigns = [], alerts = [], goals = [], nonLead 
     ...(unmatched ? [{ href: '#/datos/cruce', text: `«${unmatched.name}» gastó ${money(unmatched.spend)} sin leads en el CRM: revisa el cruce antes de invertir más.` }] : []),
     ...(worst ? [{ href: href(worst), text: worst.costPerQualified === null ? `Revisa «${worst.name}»: gastó ${money(worst.spend)} y aún no tiene leads calificados.` : `Revisa «${worst.name}»: tiene el lead calificado más caro (${money(worst.costPerQualified)}).` }] : []),
     ...(best ? [{ href: href(best), text: `«${best.name}» logra el lead calificado más barato (${money(best.costPerQualified)}): evalúa darle más presupuesto.` }] : []),
-    ...(leadless ? [{ href: '#/panel/alertas', text: `Hay ${leadless} anuncios con gasto y sin leads en 7 días: revisa la creatividad o páusalos.` }] : []),
-    ...goals.filter((g) => g.status === 'atrasado' || g.status === 'excedido').map((g) => ({ href: '#/panel/alertas', text: `La meta de ${g.label} va ${g.status === 'atrasado' ? 'atrasada' : 'por encima del límite'}.` })),
+    ...(leadless ? [{ href: '#/campanas/alertas', text: `Hay ${leadless} anuncios con gasto y sin leads en 7 días: revisa la creatividad o páusalos.` }] : []),
+    ...goals.filter((g) => g.status === 'atrasado' || g.status === 'excedido').map((g) => ({ href: '#/campanas/alertas', text: `La meta de ${g.label} va ${g.status === 'atrasado' ? 'atrasada' : 'por encima del límite'}.` })),
   ].slice(0, 3)
 }
 

@@ -4,7 +4,7 @@ import { openDatabase, scopePauta } from './database.mjs'
 import { cost } from './metrics.mjs'
 import { NETWORK_NAMES } from './model.mjs'
 import { addDays, ecuadorToday, previousPeriod, resolveDatePreset, resolvePeriod } from './period.mjs'
-import { MATURITY_DAYS } from './universidad.mjs'
+import { GOAL_DIMENSIONS, LABELS, MATURITY_DAYS } from './universidad.mjs'
 import { UNATTRIBUTED } from './ingest.mjs'
 import { getFreshness } from './syncState.mjs'
 
@@ -180,12 +180,18 @@ function paceOf(now) {
   }
 }
 
-// Personas del periodo por nivel y programa, con su costo por lead calificado repartido solo si la campaña mapea el programa.
-function byLevelOf(period) {
+// Metas por dimensión (dim_meta) contra lo real a la fecha: la dimensión y su valor salen de los datos, no del código.
+function goalsOf(pace) {
+  if (!pace) return []
   const db = openDatabase()
   try {
-    return db.prepare(`SELECT nivel, carrera AS programa, COUNT(*) AS leads, SUM(qualified) AS qualified, SUM(CASE WHEN mature = 1 THEN 1 ELSE 0 END) AS mature, SUM(CASE WHEN mature = 1 THEN enrolled ELSE 0 END) AS enrolledMature, SUM(enrolled) AS enrolled
-      FROM crm_leads WHERE date BETWEEN :since AND :until AND nivel IS NOT NULL GROUP BY nivel, carrera ORDER BY enrolled DESC, leads DESC`).all({ since: period.since, until: period.until }).map((r) => ({ ...r }))
+    const columns = Object.fromEntries(Object.entries(GOAL_DIMENSIONS).map(([k, d]) => [k, d.column]))
+    const total = Math.round((Date.parse(pace.cierre) - Date.parse(pace.apertura)) / 86400000) + 1
+    const elapsed = Math.round((Date.parse(pace.through) - Date.parse(pace.apertura)) / 86400000) + 1
+    return db.prepare('SELECT dimension, valor, objetivo FROM dim_meta WHERE periodo = :p ORDER BY dimension, objetivo DESC').all({ p: pace.periodo }).filter((g) => columns[g.dimension]).map((g) => {
+      const actual = db.prepare(`SELECT COUNT(*) AS n FROM crm_leads WHERE ${columns[g.dimension]} = :v AND enrolled_date BETWEEN :a AND :c`).get({ v: g.valor, a: pace.apertura, c: pace.through }).n
+      return { dimension: g.dimension, label: GOAL_DIMENSIONS[g.dimension].label, valor: g.valor, objetivo: g.objetivo, actual, esperado: g.objetivo * Math.min(1, elapsed / total) }
+    })
   } finally {
     db.close()
   }
@@ -199,6 +205,7 @@ export function overview({ periodo, since, until, red } = {}, now = new Date()) 
   if (unknown !== undefined) throw new Error(`Red desconocida: ${unknown}`)
 
   const campaigns = campaignsOf(period, networks)
+  const pace = paceOf(now)
   const matched = campaigns.filter((c) => c.atribuible)
   const stage = (key) => campaigns.reduce((total, c) => total + (c.stages[key] ?? 0), 0)
   const totals = totalsOf(campaigns)
@@ -214,7 +221,7 @@ export function overview({ periodo, since, until, red } = {}, now = new Date()) 
       leadsWeak: stage('weak'), leadsUnattributed: stage('unattributed'),
       untraceable: untraceable({ since: period.since, until: period.until }, networks),
     },
-    byNetwork: byNetworkOf(campaigns), pace: paceOf(now), byLevel: byLevelOf(period),
+    byNetwork: byNetworkOf(campaigns), pace, goals: goalsOf(pace), labels: LABELS,
     ...detail,
     // «Sin atribución» no es una campaña: son personas sin anuncio al que atribuirlas (offline, directo o sin identificadores).
     campaigns: detail.campaigns.filter((c) => c.name !== UNATTRIBUTED),

@@ -79,7 +79,7 @@ export default function SyncView() {
               <TableBody>
                 {sources.data.map((s) => (
                   <TableRow key={s.id}>
-                    <TableCell className="font-medium whitespace-normal"><span className="flex items-center gap-2"><BrandLogo brand={s.id === 'crm' ? 'db' : s.id} className="size-4" />{s.name}</span></TableCell>
+                    <TableCell className="font-medium whitespace-normal"><span className="flex items-center gap-2"><BrandLogo brand={s.id === 'crm' ? 'db' : s.id} className="size-4" />{s.name}{s.id === 'instagram' && <a href="#/organico" className="text-primary ml-2 text-xs underline">Ver orgánico</a>}</span></TableCell>
                     <TableCell className="whitespace-normal">
                       <span className="flex items-center gap-1.5 whitespace-nowrap">{dot(s.status)}{SOURCE_STATUS[s.status]}{s.demo && ' · demo'}</span>
                       {s.dataThrough && <span className="text-muted-foreground block text-xs whitespace-nowrap sm:hidden">al {when(s.dataThrough)}</span>}

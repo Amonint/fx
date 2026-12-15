@@ -22,8 +22,8 @@ function Row({ a }: { a: Alert }) {
   )
 }
 
-// Alertas agrupadas por tipo; se muestran dentro del Panel.
-export default function AlertsView() {
+// Alertas agrupadas por tipo. `only` limita los tipos: Campañas muestra las de pauta (CPL y gasto sin leads).
+export default function AlertsView({ only }: { only?: string[] }) {
   const user = useUser()
   const { data, setData, error, setError } = useApi<State>('/api/alerts')
   if (!data) return <p className="text-muted-foreground text-sm">{error ?? 'Cargando alertas…'}</p>
@@ -40,15 +40,15 @@ export default function AlertsView() {
   }
 
   const groups = [
-    ...Object.entries(KIND).map(([kind, label]) => ({ label, rows: data.open.filter((a) => a.kind === kind) })),
-    { label: 'Resueltas', rows: data.resolved },
+    ...Object.entries(KIND).filter(([kind]) => !only || only.includes(kind)).map(([kind, label]) => ({ label, rows: data.open.filter((a) => a.kind === kind) })),
+    { label: 'Resueltas', rows: data.resolved.filter((a) => !only || only.includes(a.kind)) },
   ].filter((g) => g.rows.length)
 
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground text-xs">Se calculan con los últimos 7 días cerrados, no con el periodo elegido, y se resuelven solas.</p>
       {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-      {!data.open.length && <p className="text-muted-foreground text-sm">Sin alertas activas.</p>}
+      {!data.open.some((a) => !only || only.includes(a.kind)) && <p className="text-muted-foreground text-sm">Sin alertas activas.</p>}
       {groups.map((g) => (
         <details key={g.label} className="border-border rounded-lg border">
           <summary className="text-foreground cursor-pointer px-3 py-2 text-sm font-medium">{g.label} ({g.rows.length})</summary>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bell, LogOut } from 'lucide-react'
 import PeriodPicker from './PeriodPicker'
 import { logout, useUser } from './session'
-import { AREAS, type Route, type Source } from '@/lib/model.mjs'
+import { AREAS, HIDDEN_AREAS, type Route, type Source } from '@/lib/model.mjs'
 import { hasProblem } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
@@ -17,7 +17,7 @@ function Alerts() {
     return () => { clearInterval(timer); window.removeEventListener('bi:alerts', load) }
   }, [])
   return (
-    <a href="#/panel/alertas" aria-label={`${total} alertas activas`} className="text-muted-foreground hover:bg-subtle hover:text-foreground flex items-center gap-1 rounded-lg p-2">
+    <a href="#/campanas/alertas" aria-label={`${total} alertas activas`} className="text-muted-foreground hover:bg-subtle hover:text-foreground flex items-center gap-1 rounded-lg p-2">
       <Bell className="size-4" />
       {total > 0 && <span className="bg-destructive rounded-full px-1.5 text-[11px] font-semibold text-white tabular-nums">{total}</span>}
     </a>
@@ -34,7 +34,7 @@ export default function Topbar({ route, sources }: { route: Route; sources: Sour
   return (
     <header className="border-border bg-surface/95 sticky top-0 z-40 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2 backdrop-blur md:px-6">
       <p className="text-foreground text-sm font-semibold">
-        <span className="md:hidden">BI Admisiones · </span>{AREAS.find((a) => a.id === route.area)?.label}
+        <span className="md:hidden">BI Admisiones · </span>{[...AREAS, ...HIDDEN_AREAS].find((a) => a.id === route.area)?.label}
       </p>
       <div className="order-last w-full empty:hidden md:order-none md:mr-auto md:w-auto">{withPeriod && <PeriodPicker query={route.query} />}</div>
       <div className="flex items-center gap-2">

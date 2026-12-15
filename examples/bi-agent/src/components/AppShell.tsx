@@ -2,6 +2,7 @@ import AssistantView from './AssistantView'
 import CampaignsView from './CampaignsView'
 import DataView from './DataView'
 import MobileNav from './MobileNav'
+import OrganicView from './OrganicView'
 import PanelView from './PanelView'
 import SettingsView from './SettingsView'
 import Sidebar from './Sidebar'
@@ -35,6 +36,7 @@ export default function AppShell() {
             {red && unfiltered && <p className="text-muted-foreground mb-4 text-sm">Aquí se muestran todas las redes. El filtro {red} se mantiene en Campañas. <button type="button" className="text-primary underline" onClick={() => setQuery({ red: 'todas' })}>Quitar filtro</button></p>}
             {route.area === 'panel' && <PanelView route={route} />}
             {route.area === 'campanas' && <CampaignsView route={route} />}
+            {route.area === 'organico' && <OrganicView route={route} />}
             {route.area === 'asistente' && <AssistantView />}
             {route.area === 'datos' && <DataView route={route} />}
             {route.area === 'ajustes' && <SettingsView tab={route.section} sub={route.sub} />}

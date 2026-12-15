@@ -106,6 +106,9 @@ export const CATALOG = [
   ['crm_touches', 'One row per person reached by a CRM campaign. Only touches registered in HubSpot: WhatsApp or advisor contact outside HubSpot is not seen. Join person_id to crm_leads.id.', 'crm', [
     dim('person_id', 'crm_leads.id.', 'persona', 'number'), dim('campaign_id', 'crm_campaigns.campaign_id.'), dim('date', 'Touch day.', 'fecha', 'date'), measure('delivered', '1 if delivered.', 'entregado'), measure('opened', '1 if opened or read.', 'abierto'), measure('replied', '1 if the person replied.', 'respondió'),
   ]],
+  ['dim_meta', 'Goals of the final funnel metric (enrollments) per period, by a generic dimension: dimension is a crm_leads column (nivel, carrera) and valor one of its values. Assumptions.', 'crm', [
+    dim('periodo', 'Period, joins to dim_periodo.', 'periodo'), dim('dimension', 'crm_leads column the goal is split by.', 'dimensión'), dim('valor', 'Value of that column.', 'valor'), measure('objetivo', 'Goal for the final metric in the whole period.', 'meta'),
+  ]],
   ['dim_programa', 'Catalog of programs.', 'crm', [dim('programa_id', 'Program id.'), dim('programa', 'Program.', 'carrera'), dim('nivel', 'grado or posgrado.'), dim('modalidad', 'Modality.'), dim('facultad', 'Faculty.')]],
   ['dim_centro', 'Support centers with city and zone.', 'crm', [dim('centro', 'Center.'), dim('ciudad', 'City.'), dim('zona', 'Zone.', '', 'number')]],
   ['dim_periodo', 'Admission periods: opening, closing, enrollment goal and budget (assumptions).', 'crm', [

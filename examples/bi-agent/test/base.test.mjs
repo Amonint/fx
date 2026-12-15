@@ -15,7 +15,7 @@ const { seedDatabase } = await import('../src/lib/database.mjs')
 const { runWithAccess } = await import('../src/lib/access.mjs')
 const { resolvePeriod, previousPeriod, addDays, ecuadorToday } = await import('../src/lib/period.mjs')
 const { money, count, percent } = await import('../src/lib/format.mjs')
-const { canonicalHash, parseHash, blockedReason, periodQuery } = await import('../src/lib/model.mjs')
+const { AREAS, canonicalHash, parseHash, blockedReason, periodQuery } = await import('../src/lib/model.mjs')
 const { overview, crmSummary } = await import('../src/lib/crmSummary.mjs')
 const { listSources, recordSync } = await import('../src/lib/syncState.mjs')
 const auth = await import('../src/lib/auth.mjs')
@@ -48,7 +48,7 @@ test('formato: una sola forma de dinero, conteos y porcentajes', () => {
 
 test('rutas: cinco áreas más Ajustes y las antiguas redirigen conservando la consulta', () => {
   const to = {
-    '': '#/panel?periodo=academic', '#/inicio': '#/panel?periodo=academic', '#/informe': '#/panel/informe?periodo=academic', '#/alertas': '#/panel/alertas?periodo=academic',
+    '': '#/panel?periodo=academic', '#/inicio': '#/panel?periodo=academic', '#/informe': '#/panel/informe?periodo=academic', '#/alertas': '#/campanas/alertas?periodo=last_90d',
     '#/reportes/meta': '#/campanas?red=meta&periodo=last_90d', '#/reportes/whatsapp': '#/campanas?periodo=last_90d', '#/comparativa': '#/campanas?periodo=last_90d',
     '#/crm': '#/campanas/embudo?periodo=last_90d', '#/agente': '#/asistente', '#/conexiones/wa-oderbiz': '#/datos/fuentes', '#/sincronizacion': '#/datos/fuentes',
     '#/exportar': '#/datos/exportar', '#/integraciones': '#/datos/exportar/integraciones', '#/envios/nuevo': '#/datos/envios/nuevo',
@@ -167,4 +167,17 @@ test('permisos de las dos APIs: un viewer solo recibe lo suyo', async () => {
     assert.deepEqual(overview({ periodo: 'last_90d', red: 'meta' }).campaigns, [])
     assert.deepEqual(listSources({ access: { scopes } }).map((s) => s.id), ['tiktok', 'crm'])
   })
+})
+
+test('el Panel abre en su periodo aunque otra área haya elegido uno; el enlace explícito manda', () => {
+  assert.equal(canonicalHash('#/panel', { periodo: 'last_7d' }), '#/panel?periodo=academic')
+  assert.equal(canonicalHash('#/panel?periodo=last_30d', { periodo: 'last_7d' }), '#/panel?periodo=last_30d')
+  assert.equal(canonicalHash('#/campanas', { periodo: 'last_7d' }), '#/campanas?periodo=last_7d')
+})
+
+test('Orgánico es un área oculta: Campañas con Instagram y las rutas antiguas redirigen a #/organico', () => {
+  assert.equal(canonicalHash('#/campanas/organico?periodo=last_7d'), '#/organico?periodo=last_7d')
+  assert.equal(canonicalHash('#/reportes/instagram?periodo=last_7d'), '#/organico?periodo=last_7d')
+  assert.equal(canonicalHash('#/campanas/audiencia?red=instagram&periodo=last_7d'), '#/organico/audiencia?periodo=last_7d')
+  assert.ok(!AREAS.some((a) => a.id === 'organico'))
 })

@@ -10,11 +10,14 @@ export const AREAS = [
 
 // Rutas anteriores a las cinco áreas: [área, sección, subsección]. Lo que sigue a la ruta antigua se conserva.
 const LEGACY = {
-  inicio: ['panel'], informe: ['panel', 'informe'], alertas: ['panel', 'alertas'], comparativa: ['campanas'], reportes: ['campanas'],
+  inicio: ['panel'], informe: ['panel', 'informe'], alertas: ['campanas', 'alertas'], comparativa: ['campanas'], reportes: ['campanas'],
   crm: ['campanas', 'embudo'], admisiones: ['campanas', 'embudo'], agente: ['asistente'], conexiones: ['datos', 'fuentes'], sincronizacion: ['datos', 'fuentes'],
   exportar: ['datos', 'exportar'], integraciones: ['datos', 'exportar', 'integraciones'], envios: ['datos', 'envios'],
   configuracion: ['ajustes'], 'agente-config': ['ajustes', 'agente'], memorias: ['ajustes', 'memorias'], usuarios: ['ajustes', 'usuarios'],
 }
+
+// Áreas válidas que no van en la navegación: se llega a ellas desde un enlace (Orgánico, desde Datos › Fuentes).
+export const HIDDEN_AREAS = [{ id: 'organico', label: 'Orgánico' }]
 
 export const AREA_PERIOD = { panel: 'academic', campanas: 'last_90d' }
 
@@ -37,8 +40,15 @@ export function canonicalHash(hash, keep = {}) {
   if (Object.hasOwn(LEGACY, area)) [area, ...rest] = [...LEGACY[area], ...rest]
   // Las vistas por red de Campañas se unificaron en «pauta»; Instagram (red=instagram) conserva Orgánico y su audiencia.
   if (area === 'campanas' && ['creatividades', 'audiencia'].includes(rest[0]) && params.get('red') !== 'instagram') rest = ['pauta']
-  if (!AREAS.some((a) => a.id === area)) [area, rest] = ['panel', []]
-  if (!params.has('periodo') && keep.periodo) {
+  // Orgánico (Instagram) salió de Campañas: ya no es pauta.
+  if (area === 'campanas' && (['organico', 'audiencia'].includes(rest[0]) || params.get('red') === 'instagram')) {
+    rest = rest[0] === 'audiencia' ? ['audiencia'] : []
+    area = 'organico'
+    params.delete('red')
+  }
+  if (![...AREAS, ...HIDDEN_AREAS].some((a) => a.id === area)) [area, rest] = ['panel', []]
+  // El Panel siempre abre con su periodo (el académico) salvo que el enlace traiga otro: el periodo elegido en otras áreas no lo cambia.
+  if (!params.has('periodo') && keep.periodo && area !== 'panel') {
     for (const key of ['periodo', 'since', 'until']) if (keep[key]) params.set(key, keep[key])
   } else if (!params.has('periodo') && AREA_PERIOD[area]) {
     // Sin periodo elegido, cada área abre con el suyo: el académico en el Panel y 90 días en Campañas.

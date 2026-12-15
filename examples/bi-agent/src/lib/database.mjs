@@ -452,7 +452,7 @@ function createDemoDatabase() {
 // (la ventana de datos termina "hoy"). Antes se reconstruía en memoria en cada getter.
 const seededPath = resolve(process.cwd(), '.data/bi.sqlite')
 const today = () => ecuadorToday()
-const SCHEMA_VERSION = 13 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
+const SCHEMA_VERSION = 14 // súbelo al cambiar tablas: fuerza a resembrar el mismo día
 
 function seededIsFresh(path) {
   if (!existsSync(path)) return false
