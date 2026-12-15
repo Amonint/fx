@@ -205,6 +205,7 @@ export default function PanelView({ route }: { route: Route }) {
         <p className="text-muted-foreground text-xs">* {data.labels.final.plural} de cohortes con menos de {data.maturity.days} días son provisionales: todavía pueden subir. La barra de arriba cuenta las registradas en el periodo por su fecha; la cifra de leads del periodo cuenta a las personas que ingresaron en él: son criterios distintos y pueden diferir.</p>
       </>}
 
+      <p className="text-sm"><a href="#/asistente?desde=panel" className="text-primary underline">Preguntar al asistente sobre este panel</a></p>
       <Card>
         <CardHeader><CardTitle className="text-base">Qué hacer hoy</CardTitle></CardHeader>
         <CardContent className="grid gap-2 md:grid-cols-3">

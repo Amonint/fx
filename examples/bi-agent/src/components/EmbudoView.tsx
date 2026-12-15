@@ -9,6 +9,8 @@ import { useHashRoute } from '@/lib/useHashRoute'
 import { useJson } from '@/lib/useApi'
 import { showDetail } from './ui/panel'
 import Provisional from './Provisional'
+import { ContactTimes, Heatmap, WithoutPaid } from './AnalisisPanels'
+import { periodQuery } from '@/lib/model.mjs'
 
 type Rank = { name: string | number; leads: number; contacted: number; qualified: number; registered: number; enrollments: number }
 type Data = {
@@ -83,7 +85,11 @@ export default function EmbudoView() {
           <a href="#/datos/cruce" className="text-primary inline-flex items-center gap-1 font-medium underline">Ver en Cruce<ArrowRight className="size-4" aria-hidden /></a>
         </p>
       </>}
+      <p className="text-sm"><a href="#/asistente?desde=embudo" className="text-primary underline">Preguntar al asistente sobre el embudo</a></p>
       <CohortMatrix />
+      <WithoutPaid query={periodQuery(query)} />
+      <ContactTimes query={periodQuery(query)} />
+      <Heatmap query={periodQuery(query)} />
     </section>
   )
 }

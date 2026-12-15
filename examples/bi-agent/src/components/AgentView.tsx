@@ -10,16 +10,12 @@ import AgentOrb from './AgentOrb'
 import ApprovalCard from './ApprovalCard'
 import AgentReport from './AgentReport'
 import ShareDialog from './ShareDialog'
+import { suggestionsFor } from '@/lib/preguntas.mjs'
 import RecommendationCard, { type RecommendationOption } from './RecommendationCard'
 import ThinkingState from './ThinkingState'
 import { Button } from '@/components/ui/button'
 import { AIChatInput } from '@/components/ui/interactive-ai-chat-input-with-micro-interactions'
 
-const quickPrompts = [
-  '¿Qué anuncios superan la meta de CPL en más de 30%?',
-  '¿Cuál es el CPL por país?',
-  '¿Qué combinación de edad y género tiene mejor CTR?',
-]
 
 type AgentState = ReturnType<typeof initialAgentState>
 type Message =
@@ -169,7 +165,7 @@ export default function AgentView({ query }: { query: Query }) {
         <h2 className="text-xl font-semibold text-foreground">¿Qué quieres saber de tus cuentas?</h2>
         <div className="w-full text-left">{composer}</div>
         <div className="flex flex-wrap justify-center gap-2">
-          {quickPrompts.map((quick) => (
+          {suggestionsFor(query.desde).map((quick) => (
             <Button key={quick} variant="outline" size="sm" className="h-auto rounded-full py-1.5 whitespace-normal" onClick={() => send(quick)} disabled={busy}>
               {quick}
             </Button>

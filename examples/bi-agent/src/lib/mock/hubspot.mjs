@@ -86,7 +86,7 @@ export function buildHubspot(facts, today) {
       lifecyclestage: lifecycle,
       hs_lead_status: lost ? 'UNQUALIFIED' : contactedOn ? 'CONNECTED' : rand() < 0.4 ? 'ATTEMPTED_TO_CONTACT' : 'NEW',
       ...Object.fromEntries(Object.entries(dates).filter(([, d]) => d).map(([stage, d]) => [`hs_lifecyclestage_${stage}_date`, d])),
-      ...(contactedOn ? { bi_primer_contacto_date: contactedOn } : {}),
+      ...(contactedOn ? { bi_primer_contacto_date: contactedOn, bi_primer_contacto_horas: String(daysBetween(date, contactedOn) * 24 + between(0, 23)) } : {}),
       bi_asesor: advisor, bi_formulario: FORMS[personSeq % FORMS.length], ...(lost ? { bi_motivo_perdida: LOSS_REASONS[Math.floor(rand() * LOSS_REASONS.length)] } : {}),
       ...ids,
     })

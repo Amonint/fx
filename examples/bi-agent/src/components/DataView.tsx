@@ -1,3 +1,4 @@
+import MappingEditor from './MappingEditor'
 import DemoBadge from './DemoBadge'
 import ExportView from './ExportView'
 import IntegrationsView from './IntegrationsView'
@@ -95,7 +96,7 @@ export default function DataView({ route }: { route: Route }) {
   return (
     <>
       <SectionNav label="Secciones de Datos" items={SECTIONS.map(([key, label]) => ({ href: `#/datos/${key}`, label, active: section === key })).filter((i) => !blockedReason(user, parseHash(i.href)))} />
-      {section === 'cruce' ? <CrossView query={query} />
+      {section === 'cruce' ? <><CrossView query={query} />{user?.role !== 'viewer' && <MappingEditor />}</>
         : section === 'envios' ? <SchedulesView key={sub ?? 'list'} isNew={sub === 'nuevo'} />
         : section === 'exportar' ? <>
           {!blockedReason(user, parseHash('#/datos/exportar/integraciones')) && <p className="mb-4 text-sm">

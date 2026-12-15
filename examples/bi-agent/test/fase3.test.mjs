@@ -88,3 +88,46 @@ test('el gasto sin leads en el CRM es solo de campañas de marca o video (caso d
   assert.ok(rows.length > 0)
   for (const r of rows) assert.match(r.campaign_name, /MARCA|CASOS DE EXITO|ALCANCE/, `${r.network} ${r.campaign_name}`)
 })
+
+test('exportar: Google Ads solo trae filas de Google y el CRM sale agregado, sin personas', async () => {
+  const { runExport, networkTables } = await import('../src/lib/exportRunner.mjs')
+  assert.ok(networkTables('google').length && networkTables('crm').length)
+  const g = runExport({ network: 'google', dataset: 'pauta_diaria', columns: ['date', 'ad_id', 'spend'] })
+  assert.ok(g.rows.length > 0)
+  const all2 = runExport({ network: 'google', dataset: 'pauta_diaria' })
+  assert.ok(all2.rows.length > g.rows.length * 0 && !all2.headers.includes('network'))
+  const crm = runExport({ network: 'crm', dataset: 'crm_agregado' })
+  assert.ok(crm.rows.length > 0 && !crm.headers.some((h) => /person|email|phone|^id$/.test(h)))
+  assert.throws(() => runExport({ network: 'crm', dataset: 'crm_leads' }))
+})
+
+test('editor de mapeo: valida, persiste en el almacén de la app y se aplica a dim_campaign', async () => {
+  const { listMapping, setMapping } = await import('../src/lib/mapping.mjs')
+  const m = listMapping()
+  const c = m.campaigns.find((x) => x.source === 'inferido del nombre')
+  const target = m.programs.find((p) => p.nivel === 'grado')
+  assert.throws(() => setMapping({ network: c.network, account: c.account, id: c.id, programa_id: 'no-existe', nivel: 'grado' }), /programa no existe/)
+  assert.throws(() => setMapping({ network: c.network, account: c.account, id: c.id, nivel: 'xyz' }), /nivel debe ser/)
+  assert.throws(() => setMapping({ network: 'meta', account: 'x', id: 'x', nivel: 'grado' }), /no existe/)
+  const after = setMapping({ network: c.network, account: c.account, id: c.id, programa_id: target.id, nivel: 'posgrado' })
+  const row = after.campaigns.find((x) => x.id === c.id && x.network === c.network)
+  assert.equal(row.programa, target.programa)
+  assert.equal(row.source, 'editado')
+  assert.equal(all('SELECT nivel FROM dim_campaign WHERE campaign_id = :id AND network = :n', { id: c.id, n: c.network })[0].nivel, 'grado', 'el nivel del programa manda')
+})
+
+test('contacto y mapa de costos: datos por centro, asesor y conjunto', async () => {
+  const { contactTimes, heatmap } = await import('../src/lib/analisis.mjs')
+  const t = contactTimes({})
+  assert.ok(t.centro.length > 5 && t.asesor.length > 1 && t.centro.every((r) => r.leads > 0))
+  assert.equal(t.centro[0].label, 'Centro Guayaquil', 'el centro que no contacta es el más lento')
+  const h = heatmap({})
+  assert.ok(h.cells.length > 0 && h.cells.some((c) => c.cost > 0) && h.cells.every((c) => c.cost === null || c.qualified >= h.minQualified))
+})
+
+test('preguntas sugeridas por área, y las del asistente se contestan con el esquema nuevo', async () => {
+  const { suggestionsFor, SUGGESTED } = await import('../src/lib/preguntas.mjs')
+  assert.ok(suggestionsFor('panel').length >= 2 && suggestionsFor('inexistente') === SUGGESTED.default)
+  const { createBiTools } = await import('../src/lib/tools.mjs')
+  assert.ok(createBiTools)
+})

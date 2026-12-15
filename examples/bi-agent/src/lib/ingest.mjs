@@ -1,5 +1,6 @@
 // Ingesta: filas en forma de la fuente -> tablas del modelo. Deduplica personas y atribuye cada una a un
 // anuncio. Los datos personales (nombre, correo, teléfono) solo se usan para deduplicar: no se guardan.
+import { appStore } from './appStore.mjs'
 import { NORMALIZE } from './connectors.mjs'
 import { addDays, daysBetween } from './today.mjs'
 import {
@@ -126,6 +127,7 @@ export function resolvePeople(rows, match, today) {
       ...shared, carrera: programa, nivel: PROGRAMS.find((x) => x.programa === programa)?.nivel ?? null,
       estado: flags.enrolled ? 'matriculado' : flags.applied ? 'inscrito' : stages.some((s) => s.lost) ? 'descartado' : flags.contacted ? 'contactado' : 'nuevo',
       ...flags, admitted: Number(dates.admitted_date !== null), ...dates, enrolled_date: enrolled, first_contact_days: contacted ? daysBetween(date, contacted) : null,
+      first_contact_hours: contacted ? Number(contacts.map((c) => c.properties.bi_primer_contacto_horas).find(Boolean) ?? daysBetween(date, contacted) * 24) : null,
     })
     for (const [i, d] of programs.entries()) {
       const s = stages[i]
@@ -145,8 +147,18 @@ const insert = (db, table, rows, columns) => {
 }
 
 const PAUTA = ['date', 'network', 'account_name', 'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'spend', 'impressions', 'clicks', 'leads', 'objective', 'reach']
-const PERSON = ['id', 'date', 'periodo', 'network', 'campaign_name', 'campaign_id', 'adset_id', 'ad_id', 'match_method', 'first_campaign_name', 'zona', 'ciudad', 'centro', 'carrera', 'nivel', 'estado', 'contacted', 'qualified', 'applied', 'admitted', 'enrolled', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'first_contact_days', 'mature', 'original_source', 'advisor', 'form', 'loss_reason']
+const PERSON = ['id', 'date', 'periodo', 'network', 'campaign_name', 'campaign_id', 'adset_id', 'ad_id', 'match_method', 'first_campaign_name', 'zona', 'ciudad', 'centro', 'carrera', 'nivel', 'estado', 'contacted', 'qualified', 'applied', 'admitted', 'enrolled', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'first_contact_days', 'first_contact_hours', 'mature', 'original_source', 'advisor', 'form', 'loss_reason']
 const FUNNEL = ['person_id', 'deal_id', 'periodo', 'network', 'campaign_id', 'campaign_name', 'adset_id', 'ad_id', 'match_method', 'zona', 'ciudad', 'centro', 'carrera', 'modalidad', 'lead_date', 'contacted_date', 'qualified_date', 'applied_date', 'admitted_date', 'enrolled_date', 'mature']
+
+// Aplica el mapeo campaña -> programa que la persona editó. Se llama al generar los datos y al guardar un cambio.
+export function applyMappingOverrides(db) {
+  const rows = appStore().prepare('SELECT * FROM campaign_mapping').all()
+  const update = db.prepare('UPDATE dim_campaign SET nivel = :nivel, programa = :programa, modalidad = :modalidad, facultad = :facultad, mapping_source = :source WHERE network = :network AND account_name = :account AND campaign_id = :id')
+  for (const r of rows) {
+    const p = PROGRAMS.find((x) => x.id === r.programa_id)
+    update.run({ nivel: r.nivel, programa: p?.programa ?? 'Marca o genérica', modalidad: p?.modalidad ?? null, facultad: p?.facultad ?? null, source: 'editado', network: r.network, account: r.account_name, id: r.campaign_id })
+  }
+}
 
 // Crea y llena el modelo. `ads`: {red: filas de la fuente}; Meta va aparte en meta_ad_insights (ya cargada).
 export function loadModel(db, { ads, hubspot, today }) {
@@ -156,7 +168,7 @@ export function loadModel(db, { ads, hubspot, today }) {
     CREATE VIEW pauta_diaria AS
       SELECT date, 'meta' AS network, account_id AS account_name, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, spend, impressions, clicks, leads, NULL AS objective, reach FROM meta_ad_insights
       UNION ALL SELECT * FROM pauta_redes;
-    CREATE TABLE crm_leads (id INTEGER PRIMARY KEY, date TEXT NOT NULL, periodo TEXT NOT NULL, network TEXT, campaign_name TEXT NOT NULL, campaign_id TEXT, adset_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, first_campaign_name TEXT, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, nivel TEXT, estado TEXT NOT NULL, contacted INTEGER NOT NULL, qualified INTEGER NOT NULL, applied INTEGER NOT NULL, admitted INTEGER NOT NULL, enrolled INTEGER NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, first_contact_days INTEGER, mature INTEGER NOT NULL, original_source TEXT, advisor TEXT, form TEXT, loss_reason TEXT);
+    CREATE TABLE crm_leads (id INTEGER PRIMARY KEY, date TEXT NOT NULL, periodo TEXT NOT NULL, network TEXT, campaign_name TEXT NOT NULL, campaign_id TEXT, adset_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, first_campaign_name TEXT, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, nivel TEXT, estado TEXT NOT NULL, contacted INTEGER NOT NULL, qualified INTEGER NOT NULL, applied INTEGER NOT NULL, admitted INTEGER NOT NULL, enrolled INTEGER NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, first_contact_days INTEGER, first_contact_hours INTEGER, mature INTEGER NOT NULL, original_source TEXT, advisor TEXT, form TEXT, loss_reason TEXT);
     CREATE TABLE crm_campaigns (campaign_id TEXT PRIMARY KEY, name TEXT NOT NULL, channel TEXT NOT NULL, type TEXT NOT NULL, nivel TEXT);
     CREATE TABLE crm_touches (person_id INTEGER NOT NULL, campaign_id TEXT NOT NULL, date TEXT NOT NULL, delivered INTEGER NOT NULL, opened INTEGER NOT NULL, replied INTEGER NOT NULL);
     CREATE TABLE fact_embudo (person_id INTEGER NOT NULL, deal_id TEXT PRIMARY KEY, periodo TEXT NOT NULL, network TEXT, campaign_id TEXT, campaign_name TEXT NOT NULL, adset_id TEXT, ad_id TEXT, match_method TEXT NOT NULL, zona INTEGER, ciudad TEXT, centro TEXT, carrera TEXT, modalidad TEXT, lead_date TEXT NOT NULL, contacted_date TEXT, qualified_date TEXT, applied_date TEXT, admitted_date TEXT, enrolled_date TEXT, mature INTEGER NOT NULL);
@@ -191,6 +203,7 @@ export function loadModel(db, { ads, hubspot, today }) {
       rol: map?.rol ?? null, mapping_source: declared ? 'manual' : 'inferido del nombre', valid_from: null, valid_to: null, owner: declared ? 'Marketing (demo)' : null,
     }
   }), ['network', 'account_name', 'campaign_id', 'campaign_name_raw', 'periodo', 'nivel', 'modalidad', 'programa', 'facultad', 'geo', 'objetivo', 'rol', 'mapping_source', 'valid_from', 'valid_to', 'owner'])
+  applyMappingOverrides(db)
   insert(db, 'dim_programa', PROGRAMS.map((p) => ({ programa_id: p.id, ...p })), ['programa_id', 'programa', 'nivel', 'modalidad', 'facultad'])
   insert(db, 'dim_centro', CENTERS, ['centro', 'ciudad', 'zona'])
   const periods = new Map([-365, -183, 0, 183].map((offset) => periodFor(addDays(today, offset))).map((p) => [p.periodo, p]))

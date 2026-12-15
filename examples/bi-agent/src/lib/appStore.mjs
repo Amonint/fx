@@ -22,6 +22,8 @@ export function appStore() {
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','viewer')), password_hash TEXT NOT NULL, salt TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS user_scopes (user_id TEXT NOT NULL, network TEXT NOT NULL, account_name TEXT NOT NULL DEFAULT '*', PRIMARY KEY (user_id, network, account_name));
     CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at TEXT NOT NULL);
+    -- Mapeo campaña -> programa editado por la persona: sobrevive a que los datos se vuelvan a generar
+    CREATE TABLE IF NOT EXISTS campaign_mapping (network TEXT NOT NULL, account_name TEXT NOT NULL, campaign_id TEXT NOT NULL, programa_id TEXT, nivel TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (network, account_name, campaign_id));
     -- Memoria y conversaciones
     CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, user_id TEXT, content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, user_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);

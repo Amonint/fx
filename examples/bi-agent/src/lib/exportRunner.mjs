@@ -19,7 +19,24 @@ export function columnsOf(table) {
   } finally { db.close() }
 }
 
+// Fuentes que no son una red con tablas propias: Google Ads sale de pauta_diaria (solo sus filas) y el CRM sale agregado,
+// sin una fila por persona. Cada una declara columnas, su consulta y las medidas.
+const VIRTUAL = {
+  google: {
+    table: 'pauta_diaria', description: 'Google Ads: una fila por día y anuncio.', where: "network = 'google'",
+    columns: ['date', 'account_name', 'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'spend', 'impressions', 'clicks', 'leads'],
+  },
+  crm: {
+    table: 'crm_agregado', description: 'CRM agregado por periodo, red, campaña, nivel, programa y centro. No contiene personas.',
+    sql: `SELECT periodo, COALESCE(network, 'sin pauta') AS network, campaign_name, nivel, carrera AS programa, centro, COUNT(*) AS leads, SUM(contacted) AS contactados, SUM(qualified) AS calificados,
+      SUM(applied) AS postulantes, SUM(admitted) AS admitidos, SUM(enrolled) AS matriculados FROM crm_leads GROUP BY periodo, network, campaign_name, nivel, carrera, centro`,
+    columns: ['periodo', 'network', 'campaign_name', 'nivel', 'programa', 'centro', 'leads', 'contactados', 'calificados', 'postulantes', 'admitidos', 'matriculados'],
+  },
+}
+
 export function networkTables(network) {
+  const v = VIRTUAL[network]
+  if (v) return [{ table: v.table, domain: network, description: v.description, columns: v.columns.map((key) => ({ key, description: key, type: 'text' })) }]
   return datasets().filter((d) => d.domain === domainOf(network)).map((d) => ({ ...d, columns: columnsOf(d.table) }))
 }
 
@@ -54,7 +71,20 @@ export function runExport(spec) {
   const structure = spec.structure === 'long' ? 'long' : 'flat'
   let headers, rows, metrics, name
 
-  if (typeof spec.dataset === 'string') {
+  if (VIRTUAL[network]) {
+    const v = VIRTUAL[network]
+    const wanted = Array.isArray(spec.columns) ? spec.columns.filter((c) => typeof c === 'string') : []
+    if (spec.dataset !== v.table) throw bad('Dataset desconocido.')
+    if (wanted.some((c) => !v.columns.includes(c))) throw bad('Columna desconocida.')
+    headers = wanted.length ? wanted : v.columns
+    const db = openDatabase()
+    try {
+      const source = v.sql ? `(${v.sql})` : v.table
+      rows = db.prepare(`SELECT ${headers.map((c) => `"${c}"`).join(', ')} FROM ${source}${v.where ? ` WHERE ${v.where}` : ''}`).all().map((r) => ({ ...r }))
+    } finally { db.close() }
+    metrics = headers.filter((h) => !/(^id$|_id$|date|name)/.test(h) && rows.some((r) => typeof r[h] === 'number'))
+    name = v.table
+  } else if (typeof spec.dataset === 'string') {
     const found = datasets().find((d) => d.table === spec.dataset && d.domain === domainOf(network))
     if (!found) throw bad('Dataset desconocido.')
     const allowed = columnsOf(found.table).map((c) => c.key)

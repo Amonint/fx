@@ -39,7 +39,7 @@ function Pick({ label, value, onChange, options }: { label: string; value: strin
   )
 }
 
-const networks = [['meta', 'Meta Ads'], ['instagram', 'Instagram'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads']] as const
+const networks = [['meta', 'Meta Ads'], ['instagram', 'Instagram'], ['tiktok', 'TikTok Ads'], ['linkedin', 'LinkedIn Ads'], ['x', 'X Ads'], ['google', 'Google Ads'], ['crm', 'CRM (agregado, sin personas)']] as const
 type NetworkKey = (typeof networks)[number][0]
 
 // El periodo común (?periodo=) fija el rango inicial. Los relativos que el export entiende igual se conservan

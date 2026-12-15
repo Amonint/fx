@@ -171,7 +171,7 @@ export default function PautaView({ route, can }: { route: Route; can: (network:
           </select>
         </label>
         {vista !== 'lead' && <input type="search" aria-label="Buscar en la tabla" placeholder="Buscar" className={cn(inputClass, 'h-8 w-40')} value={search} onChange={(e) => setSearch(e.target.value)} />}
-        <a href={`#/asistente?pregunta=${encodeURIComponent(question)}`} className="bg-primary text-primary-foreground ml-auto rounded-md px-3 py-1.5 text-sm font-medium">Preguntar</a>
+        <a href={`#/asistente?desde=campanas&pregunta=${encodeURIComponent(question)}`} className="bg-primary text-primary-foreground ml-auto rounded-md px-3 py-1.5 text-sm font-medium">Preguntar</a>
       </div>
       <details open={route.section === 'alertas'} className="border-border bg-surface rounded-xl border">
         <summary className="text-foreground cursor-pointer px-4 py-2 text-sm font-semibold">Alertas de pauta: CPL sobre umbral y gasto sin leads</summary>
