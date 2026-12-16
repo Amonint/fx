@@ -458,7 +458,13 @@ function seededIsFresh(path) {
   if (!existsSync(path)) return false
   const db = new DatabaseSync(path, { readOnly: true })
   try {
-    return db.prepare("SELECT value FROM __seed WHERE key = 'date'").get()?.value === `${SCHEMA_VERSION}:${today()}`
+    const value = db.prepare("SELECT value FROM __seed WHERE key = 'date'").get()?.value
+    if (!value) return false
+    const ver = Number(String(value).split(':')[0])
+    if (ver !== SCHEMA_VERSION) return false
+    // En demo público no resembrar al cambiar el día: createDemoDatabase ~500 MB y el plan free no aguanta.
+    if (process.env.BI_PUBLIC === '1' || process.env.BI_SKIP_DAY_RESEED === '1') return true
+    return value === `${SCHEMA_VERSION}:${today()}`
   } catch {
     return false
   } finally {

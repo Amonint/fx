@@ -5,8 +5,8 @@ services:
     plan: free
     region: oregon
     rootDir: examples/bi-agent
-    # Sembrar en build: createDemoDatabase ~500 MB y el plan free no aguanta resembrar al arrancar.
-    buildCommand: npm install && npm run build && npm run seed
+    # La demo SQLite va en fixtures/bi.sqlite.gz (~20 MB); no correr createDemoDatabase en build/runtime (OOM en free).
+    buildCommand: npm install && npm run build && mkdir -p .data && gzip -dc fixtures/bi.sqlite.gz > .data/bi.sqlite
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -18,5 +18,3 @@ services:
         value: "1"
       - key: BI_APP_DB
         value: "/tmp/bi-app.sqlite"
-      - key: NODE_OPTIONS
-        value: "--max-old-space-size=384"
