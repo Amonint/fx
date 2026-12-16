@@ -1,100 +1,71 @@
-import type { ReactNode } from 'react'
-import AlertsView from './AlertsView'
-import DataStamp from './DataStamp'
-import { SectionNav } from './ui/panel'
-import { periodQuery, type Route } from '@/lib/model.mjs'
-import { shortDate } from '@/lib/format.mjs'
-import { useSources } from '@/lib/status'
-import { useJson } from '@/lib/useApi'
-import type { DailyReport } from '@/lib/dailyReport'
+import type { Route } from '@/lib/model.mjs'
 
-type Facts = {
-  facts: { id: string; type: string; title: string; query: string; numbers: Record<string, number | null>; networks?: string[] }[]
-  alerts: { key?: string; message: string; severity: string; network: string }[]
-  quiet: string[]
-  labels: { final: { plural: string }; stages: Record<string, string> }
-}
+// Demo estática del inicio AI-first. No consulta la API ni muestra SQL.
+// Las cifras son las del día cerrado 15 dic 2026 que ya sirve el demo.
+// «Conversiones» es la etiqueta neutra del tenant: Inicio no nombra el rubro.
 
-type Briefing = { briefing: string; paragraphs: string[]; date: string }
+const METRICS = [
+  { label: 'Gasto total del día', value: 'US$ 2.610,74', note: '−21,1 % frente al día anterior' },
+  { label: 'Contactos generados', value: '80', note: '−15,8 % frente al día anterior' },
+  { label: 'Conversiones atribuidas', value: '6', note: '−14,3 % frente al día anterior' },
+]
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
+const TIMELINE = [
+  { time: '07:10', text: 'Cerró el 15 de diciembre y reunió la inversión de pauta.' },
+  { time: '07:18', text: 'Cruzó el gasto con los contactos y las conversiones del CRM.' },
+  { time: '07:24', text: 'Dejó lista la recomendación del cierre para la jefatura.' },
+]
+
+export default function HomeView(_props: { route: Route }) {
   return (
-    <section className="border-border bg-surface rounded-[4px] border p-3">
-      <h2 className="text-foreground mb-2 text-xs font-semibold tracking-wide uppercase">{title}</h2>
-      {children}
-    </section>
-  )
-}
+    <section className="w-full space-y-4">
+      <header className="space-y-2">
+        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Generado por el agente</p>
+        <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">
+          Buenos días, este es tu cierre de pauta
+        </h1>
+        <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--text-note)]">
+          <span>Actualizado hace minutos</span>
+          <span>Fuente: pauta y CRM · día cerrado 15 dic 2026</span>
+        </p>
+      </header>
 
-export default function HomeView({ route }: { route: Route }) {
-  const sources = useSources()
-  const query = periodQuery(route.query)
-  const facts = useJson<Facts>(`/api/facts${query}`)
-  const report = useJson<DailyReport>(`/api/daily-report${query}`)
-  const briefing = useJson<Briefing>(route.section === 'alertas' || route.section === 'acciones' ? null : `/api/briefing${query}`)
-  const tab = route.section === 'alertas' || route.section === 'acciones' ? route.section : 'resumen'
-  const f = facts.data
-  const r = report.data
-  const paragraphs = briefing.data?.paragraphs?.length ? briefing.data.paragraphs : r?.summary
-  const actions = (r?.recommendations ?? []).slice(0, 5)
-  const items = [
-    { href: '#/inicio', label: 'Resumen', active: tab === 'resumen' },
-    { href: '#/inicio/alertas', label: `Alertas${f?.alerts.length ? ` ${f.alerts.length}` : ''}`, active: tab === 'alertas' },
-    { href: '#/inicio/acciones', label: 'Acciones', active: tab === 'acciones' },
-  ]
+      <div className="grid gap-3 md:grid-cols-3">
+        <article className="border-border bg-surface flex flex-col justify-between rounded-[4px] border p-5 md:col-span-2 md:row-span-3">
+          <div>
+            <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Recomendación del agente</p>
+            <h2 className="text-foreground mt-3 text-xl font-semibold tracking-tight">
+              «MKT MAD 2027-1 BUSQUEDA DERECHO» logra el calificado más barato
+            </h2>
+            <p className="text-foreground mt-3 max-w-2xl text-[length:var(--text-body)] leading-relaxed">
+              El costo por calificado de esa campaña es US$ 13,36. El agente propone evaluar darle más presupuesto en el siguiente cierre.
+            </p>
+          </div>
+          <p className="text-muted-foreground mt-6 text-[length:var(--text-note)]">
+            Fuente: cierre de pauta y CRM · actualizado hace minutos
+          </p>
+        </article>
 
-  return (
-    <section className="ops-console w-full space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">Inicio</h1>
-          <p className="text-muted-foreground mt-0.5 text-[length:var(--text-note)]">Pauta y CRM · día cerrado{r?.date ? ` · ${shortDate(r.date)}` : ''}</p>
-        </div>
+        {METRICS.map((metric) => (
+          <article key={metric.label} className="border-border bg-surface flex aspect-square flex-col justify-between rounded-[4px] border p-4 md:aspect-auto md:min-h-28">
+            <p className="text-muted-foreground text-xs">{metric.label}</p>
+            <p className="text-foreground text-2xl font-semibold tabular-nums">{metric.value}</p>
+            <p className="text-muted-foreground text-[length:var(--text-note)]">{metric.note}</p>
+          </article>
+        ))}
       </div>
-      <SectionNav label="Inicio" items={items} />
-      <DataStamp sources={sources} />
-      {(facts.error || report.error) && <p role="alert" className="text-destructive text-sm">{facts.error ?? report.error}</p>}
 
-      {tab === 'alertas' && <AlertsView />}
-      {tab === 'acciones' && (
-        <Block title="Acciones">
-          <p className="text-muted-foreground mb-2 text-[length:var(--text-note)]">No se ejecutan de forma automática.</p>
-          {!actions.length && <p className="text-muted-foreground text-[length:var(--text-body)]">Sin acciones en este cierre.</p>}
-          <ol className="list-decimal space-y-1.5 pl-5 text-[length:var(--text-body)]">{actions.map((a) => (
-            <li key={a.text}><a className="text-primary underline" href={a.href}>{a.text}</a></li>
-          ))}</ol>
-        </Block>
-      )}
-      {tab === 'resumen' && (
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
-          <div className="space-y-3">
-            <Block title="Resumen del día">
-              {!paragraphs?.length && !briefing.error && <p className="text-muted-foreground text-[length:var(--text-body)]">Cargando el briefing…</p>}
-              {paragraphs?.map((line) => <p key={line} className="text-foreground mb-2 text-[length:var(--text-body)] last:mb-0">{line}</p>)}
-            </Block>
-            <Block title="Hechos">
-              <ul className="space-y-1.5 text-[length:var(--text-body)]">{f?.facts.filter((x) => x.type !== 'quiet' && x.type !== 'alert').map((x) => (
-                <li key={x.id} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium">{x.title}</span>
-                  <span className="ops-mono text-muted-foreground text-[length:var(--text-note)]">{x.query}</span>
-                </li>
-              ))}</ul>
-            </Block>
-            <Block title="Sin movimiento material">
-              <p className="text-muted-foreground text-[length:var(--text-body)]">{f?.quiet.length ? f.quiet.join(' · ') : 'Sin canales en silencio, o aún no hay datos.'}</p>
-            </Block>
-          </div>
-          <div className="space-y-3">
-            <Block title="Alertas">
-              {!f?.alerts.length && <p className="text-muted-foreground text-[length:var(--text-body)]">Sin alertas activas.</p>}
-              <ul className="space-y-1.5 text-[length:var(--text-body)]">{f?.alerts.map((a) => (
-                <li key={a.key ?? a.message}><span className="text-muted-foreground ops-mono text-[length:var(--text-note)]">{a.severity}</span> {a.message}</li>
-              ))}</ul>
-            </Block>
-            <p className="text-muted-foreground text-[length:var(--text-note)]">Fuente: hechos del periodo. Atribución en Datos.</p>
-          </div>
-        </div>
-      )}
+      <section className="border-border bg-surface rounded-[4px] border p-4">
+        <h2 className="text-foreground mb-3 text-xs font-semibold tracking-wide uppercase">Lo que el agente resolvió hoy</h2>
+        <ol className="space-y-3">
+          {TIMELINE.map((item) => (
+            <li key={item.time} className="grid grid-cols-[3.5rem_1fr] gap-3 text-[length:var(--text-body)]">
+              <span className="text-muted-foreground tabular-nums">{item.time}</span>
+              <span className="text-foreground">{item.text}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
     </section>
   )
 }
