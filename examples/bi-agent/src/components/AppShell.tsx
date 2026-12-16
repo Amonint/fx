@@ -17,6 +17,8 @@ import { blockedReason, NETWORK_NAMES } from '@/lib/model.mjs'
 import { hasProblem, useSources } from '@/lib/status'
 import { setQuery, useHashRoute } from '@/lib/useHashRoute'
 
+const MAIN_BASE = 'w-full flex-1 px-4 pt-6 pb-20 md:px-6 md:pb-6'
+
 export default function AppShell() {
   const hashRoute = useHashRoute()
   const user = useUser()
@@ -34,7 +36,8 @@ export default function AppShell() {
       <Sidebar area={route.area} section={route.section} problems={problems} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar route={route} sources={sources} />
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-20 md:px-6 md:pb-6">
+        {/* Inicio ocupa todo el ancho disponible junto a la barra lateral; el resto conserva el ancho máximo centrado. */}
+        <main className={route.area === 'inicio' ? MAIN_BASE : MAIN_BASE + ' mx-auto max-w-7xl'}>
           {blocked ? <p role="alert" className="border-border bg-surface text-muted-foreground rounded-xl border p-8 text-center text-sm">{blocked}</p> : <>
             <SourceBanner sources={sources} area={route.area} canOpen={user?.role !== 'viewer'} />
             {red && unfiltered && <p className="text-muted-foreground mb-4 text-sm">Aquí se muestran todas las redes. El filtro {red} se mantiene en Campañas. <button type="button" className="text-primary underline" onClick={() => setQuery({ red: 'todas' })}>Quitar filtro</button></p>}

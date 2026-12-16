@@ -165,3 +165,78 @@ h1, h2, h3 {
 @media (max-width: 767px) {
   main .sticky.bottom-0 { bottom: 3.5rem; }
 }
+
+/* Tokens del componente Streaming Text. No reemplazan la paleta del demo. */
+:root {
+  --page: #fafafb;
+  --canvas: #f1f2f3;
+  --inset: #f7f8f9;
+  --hover: #f4f5f6;
+  --hover-2: #e7e9eb;
+  --ink: #1f2124;
+  --ink-2: #62656b;
+  --ink-3: #9a9da3;
+  --line: #ecedef;
+  --line-strong: #e0e2e5;
+  --radius-control: 8px;
+  --ease-link: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-hairline: 0 0 0 1px var(--line);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-canvas: var(--canvas);
+  --color-inset: var(--inset);
+  --color-hover: var(--hover);
+  --color-hover-2: var(--hover-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --radius-control: 8px;
+  --shadow-hairline: 0 0 0 1px var(--line);
+}
+
+@keyframes fade-in {
+  0% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animated-underline {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0 1px;
+  transition: background-size 180ms var(--ease-link);
+}
+a:hover .animated-underline,
+.animated-underline:hover {
+  background-size: 100% 1px;
+}
