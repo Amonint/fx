@@ -11,9 +11,9 @@ const METRICS = [
 ]
 
 const FUNNEL = [
-  { stage: 'Redes sociales', value: '80', detail: 'contactos reportados por las plataformas', width: '100%' },
-  { stage: 'CRM', value: '120', detail: 'contactos registrados en el CRM', width: '72%' },
-  { stage: 'Leads', value: '6', detail: 'conversiones atribuidas', width: '28%' },
+  { stage: 'Redes sociales', value: '80', detail: 'contactos reportados por las plataformas', width: '67%' },
+  { stage: 'CRM', value: '120', detail: 'contactos registrados en el CRM', width: '100%' },
+  { stage: 'Leads', value: '6', detail: 'conversiones atribuidas', width: '5%' },
 ]
 
 const ALERTS = [
