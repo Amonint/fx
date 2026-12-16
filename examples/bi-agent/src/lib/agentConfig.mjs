@@ -16,7 +16,7 @@ const destination = (c) => (c.provider === 'openai' ? c.baseUrl || '' : 'gemini'
 export function getAgentConfig() {
   const s = stored()
   const provider = s.provider === 'openai' ? 'openai' : 'gemini'
-  const envKey = process.env.GEMINI_API_KEY || ''
+  const envKey = import.meta.env?.GEMINI_API_KEY || process.env.GEMINI_API_KEY || ''
   return {
     provider,
     model: s.model || (provider === 'gemini' ? geminiModel() : ''),
