@@ -5,9 +5,10 @@ services:
     plan: free
     region: oregon
     rootDir: examples/bi-agent
-    buildCommand: npm install && npm run build
+    # Sembrar en build: createDemoDatabase ~500 MB y el plan free no aguanta resembrar al arrancar.
+    buildCommand: npm install && npm run build && npm run seed
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "24"
@@ -17,3 +18,5 @@ services:
         value: "1"
       - key: BI_APP_DB
         value: "/tmp/bi-app.sqlite"
+      - key: NODE_OPTIONS
+        value: "--max-old-space-size=384"

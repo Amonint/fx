@@ -7,7 +7,9 @@ import { startScheduler } from './lib/syncEngine.mjs'
 
 export const onRequest = defineMiddleware((context, next) => {
   const { pathname } = context.url
-  if (refuseRemote({ method: context.request.method, pathname: pathname.replace(/\/+$/, ''), address: context.clientAddress, headers: context.request.headers })) {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  if (path === '/api/health') return next()
+  if (refuseRemote({ method: context.request.method, pathname: path, address: context.clientAddress, headers: context.request.headers })) {
     return Response.json({ error: 'Sin BI_AUTH=1 esta aplicación solo atiende desde el mismo equipo. Actívalo para publicarla.' }, { status: 403 })
   }
   // Fuera de runWithAccess: el programador trabaja con todos los datos.

@@ -6,7 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "start": "node ./dist/server/entry.mjs",
+    "start": "HOST=0.0.0.0 node --max-old-space-size=384 ./dist/server/entry.mjs",
     "test": "BI_APP_DB=:memory: node --test test/*.test.mjs",
     "seed": "node scripts/seed-mock.mjs",
     "gen:catalog": "node scripts/gen-catalog.mjs",
