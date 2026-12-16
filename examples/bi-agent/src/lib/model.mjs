@@ -26,6 +26,15 @@ const split = (hash) => {
   return { parts: path.split('/').filter(Boolean), params: new URLSearchParams(search) }
 }
 
+// Qué periodo y red se recuerdan tras visitar `hash`. El periodo propio de un área no cuenta como elegido: lo escribe la app.
+export function keptAfter(kept, hash) {
+  const { area = 'panel', query } = parseHash(hash)
+  const { periodo, since, until, red } = query
+  if (periodo && periodo !== AREA_PERIOD[area]) return { periodo, since, until, red }
+  // Volver al periodo propio de Campañas olvida el elegido; abrir el Panel no lo toca.
+  return periodo && area !== 'panel' ? { red } : { ...kept, red }
+}
+
 // Devuelve el hash definitivo. `keep` es el último periodo y red vistos: se añaden a los enlaces que no los traen.
 // `red=todas` quita el filtro de red.
 export function canonicalHash(hash, keep = {}) {

@@ -15,7 +15,7 @@ const { seedDatabase } = await import('../src/lib/database.mjs')
 const { runWithAccess } = await import('../src/lib/access.mjs')
 const { resolvePeriod, previousPeriod, addDays, ecuadorToday } = await import('../src/lib/period.mjs')
 const { money, count, percent } = await import('../src/lib/format.mjs')
-const { AREAS, canonicalHash, parseHash, blockedReason, periodQuery } = await import('../src/lib/model.mjs')
+const { AREAS, canonicalHash, keptAfter, parseHash, blockedReason, periodQuery } = await import('../src/lib/model.mjs')
 const { overview, crmSummary } = await import('../src/lib/crmSummary.mjs')
 const { listSources, recordSync } = await import('../src/lib/syncState.mjs')
 const auth = await import('../src/lib/auth.mjs')
@@ -180,4 +180,13 @@ test('Orgánico es un área oculta: Campañas con Instagram y las rutas antiguas
   assert.equal(canonicalHash('#/reportes/instagram?periodo=last_7d'), '#/organico?periodo=last_7d')
   assert.equal(canonicalHash('#/campanas/audiencia?red=instagram&periodo=last_7d'), '#/organico/audiencia?periodo=last_7d')
   assert.ok(!AREAS.some((a) => a.id === 'organico'))
+})
+
+test('el periodo por defecto de un área no se arrastra a las demás', () => {
+  const tras = (...hashes) => hashes.reduce((kept, hash) => keptAfter(kept, canonicalHash(hash, kept)), {})
+  // La app lee dos veces la misma URL al cargar: la segunda ya trae el periodo escrito.
+  assert.equal(canonicalHash('#/campanas', tras('#/panel', '#/panel?periodo=academic')), '#/campanas?periodo=last_90d')
+  assert.equal(canonicalHash('#/campanas', tras('#/panel?periodo=last_7d')), '#/campanas?periodo=last_7d')
+  assert.equal(canonicalHash('#/campanas', tras('#/campanas?periodo=last_7d', '#/panel')), '#/campanas?periodo=last_7d')
+  assert.equal(canonicalHash('#/campanas', tras('#/campanas?periodo=last_7d', '#/campanas?periodo=last_90d')), '#/campanas?periodo=last_90d')
 })
