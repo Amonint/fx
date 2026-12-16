@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: bi-agent-demo
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: examples/bi-agent
+    # La demo SQLite va en fixtures/bi.sqlite.gz (~20 MB); no correr createDemoDatabase en build/runtime (OOM en free).
+    buildCommand: npm install && npm run build && mkdir -p .data && gzip -dc fixtures/bi.sqlite.gz > .data/bi.sqlite
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: BI_PUBLIC
+        value: "1"
+      - key: BI_APP_DB
+        value: "/tmp/bi-app.sqlite"

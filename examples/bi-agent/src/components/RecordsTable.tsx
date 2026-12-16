@@ -2,9 +2,10 @@ import { useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { pickDashboardColor, contrastingForeground } from '@/lib/dashboardColors'
+import { number } from '@/lib/format.mjs'
 
 function formatValue(value: unknown) {
-  return typeof value === 'number' ? value.toLocaleString() : String(value ?? '')
+  return typeof value === 'number' ? number(value, Number.isInteger(value) ? 0 : 2) : String(value ?? '')
 }
 
 function isCategory(value: unknown): boolean {
@@ -32,10 +33,16 @@ export default function RecordsTable({
   columns,
   rows,
   title,
+  rowKey,
+  selectedKey,
+  onSelectRow,
 }: {
   columns: string[]
   rows: Record<string, unknown>[]
   title?: string
+  rowKey?: string
+  selectedKey?: unknown
+  onSelectRow?: (row: Record<string, unknown>) => void
 }) {
   const categoricalColumns = useMemo(() => {
     if (!rows.length) return new Set<string>()
@@ -63,7 +70,17 @@ export default function RecordsTable({
           </TableHeader>
           <TableBody>
             {rows.map((row, rowIdx) => (
-              <TableRow key={rowIdx} className="hover:bg-muted/50">
+              <TableRow
+                key={rowIdx}
+                className={`hover:bg-muted/50 ${onSelectRow ? 'cursor-pointer' : ''} ${rowKey && row[rowKey] === selectedKey ? 'bg-accent' : ''}`}
+                onClick={() => onSelectRow?.(row)}
+                tabIndex={onSelectRow ? 0 : undefined}
+                onKeyDown={onSelectRow && ((e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  onSelectRow(row)
+                })}
+              >
                 {columns.map((col) => (
                   <TableCell key={`${rowIdx}-${col}`}>
                     {categoricalColumns.has(col) ? (

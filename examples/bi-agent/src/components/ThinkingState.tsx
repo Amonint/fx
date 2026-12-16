@@ -1,15 +1,18 @@
 import { useState } from 'react'
-import { stepLabel } from '../lib/agentStream.mjs'
+import { analysisLabel, stepLabel } from '../lib/agentStream.mjs'
+import type { initialAgentState } from '../lib/agentStream.mjs'
 
 export type Step = { id: string; name: string; status: 'running' | 'done' | 'error' }
 
 const fallbackSteps: Step[] = [{ id: 'interpret', name: 'Interpretando pregunta', status: 'running' }]
 
-export default function ThinkingState({ steps, working = true }: { steps: Step[]; working?: boolean }) {
+export default function ThinkingState({ state }: { state: ReturnType<typeof initialAgentState> }) {
+  const steps = state.steps as Step[]
+  const label = analysisLabel(state)
+  const working = label === 'Analizando'
   const [manual, setManual] = useState<boolean | null>(null)
   const expanded = manual ?? working
   const rows = steps.length ? steps : working ? fallbackSteps : []
-  const failed = rows.length > 0 && rows[rows.length - 1].status === 'error' // un error ya recuperado no marca el análisis
 
   return (
     <div className="flex w-full max-w-sm flex-col">
@@ -22,8 +25,8 @@ export default function ThinkingState({ steps, working = true }: { steps: Step[]
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className={working ? 'text-foreground' : 'text-muted-foreground'}>
           <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" />
         </svg>
-        <span role="status" className={working ? 'agent-shimmer text-[13px] font-medium whitespace-nowrap' : 'text-[13px] font-medium whitespace-nowrap text-muted-foreground'}>
-          {working ? 'Analizando' : failed ? 'Análisis con errores' : 'Análisis completado'}
+        <span role="status" className={working ? 'text-foreground text-sm font-medium whitespace-nowrap' : 'text-muted-foreground text-sm font-medium whitespace-nowrap'}>
+          {label}
         </span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`text-muted-foreground transition-transform duration-300 ${expanded ? 'rotate-180' : ''}`}>
           <path d="M6 9l6 6 6-6" />
@@ -34,7 +37,7 @@ export default function ThinkingState({ steps, working = true }: { steps: Step[]
         <div className="overflow-hidden">
           <ul className="relative mt-1 ml-[5px] flex flex-col gap-1 border-l border-border py-1 pl-4">
             {rows.map((row) => (
-              <li key={row.id} className="agent-fade-up flex min-h-7 items-center gap-2 px-1.5 text-[12.5px]">
+              <li key={row.id} className="flex min-h-7 items-center gap-2 px-1.5 text-xs">
                 {row.status === 'running' && <span className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-border border-t-foreground" />}
                 {row.status === 'done' && (
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-muted-foreground"><path d="M20 6L9 17l-5-5" /></svg>

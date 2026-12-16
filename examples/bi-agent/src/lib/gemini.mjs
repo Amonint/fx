@@ -4,11 +4,12 @@ export function geminiModel() {
   return import.meta.env?.GEMINI_MODEL || process.env.GEMINI_MODEL || defaultModel
 }
 
-export function geminiProvider() {
-  const model = geminiModel()
+export const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai'
+
+export function geminiProvider(model = geminiModel()) {
   return {
     name: 'gemini',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    baseUrl: geminiBaseUrl,
     models: {
       [model]: { contextWindow: 1_000_000, maxOutputTokens: 1200, supportsToolUse: true },
     },

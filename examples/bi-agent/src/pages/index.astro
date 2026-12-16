@@ -1,15 +1,16 @@
 ---
-import AppShell from '../components/AppShell'
+import AuthGate from '../components/AuthGate'
 import '../index.css'
 ---
 
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
-    <title>fx BI dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Analista de pauta</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
-    <AppShell client:load />
+    <AuthGate client:load />
   </body>
 </html>
