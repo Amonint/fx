@@ -1,4 +1,5 @@
 import type { Route } from '@/lib/model.mjs'
+import SaffraMoneyRiver from '@/components/ui/money-river'
 
 // Demo estática del inicio: brief narrado del agente. No consulta la API ni muestra SQL.
 // Cifras del día cerrado 15 dic 2026 y del cruce de los últimos 30 días que ya sirve el demo.
@@ -10,17 +11,20 @@ const METRICS = [
   { label: 'Conversiones atribuidas', value: '6', note: '−14,3 % frente al día anterior' },
 ]
 
-const FUNNEL = [
-  { stage: 'Redes sociales', value: '80', detail: 'contactos reportados por las plataformas', width: '67%' },
-  { stage: 'CRM', value: '120', detail: 'contactos registrados en el CRM', width: '100%' },
-  { stage: 'Leads', value: '6', detail: 'conversiones atribuidas', width: '5%' },
-]
-
 const ALERTS = [
   'CPL de US$ 19,31 en «MKT MEL 2026-1 HOMOLOGACION» (Meta Ads), sobre US$ 6,00, últimos 7 días cerrados.',
   'CPL de US$ 45,66 en «MKT MEL 2027-1 BUSQUEDA MAESTRIA EDUCACION» (Google Ads), sobre US$ 20,00, últimos 7 días cerrados.',
   'CPL de US$ 30,04 en «MKT MAD 2026-1 PREGRADO» (Meta Ads), sobre US$ 14,00, últimos 7 días cerrados.',
 ]
+
+// Seguimientos clicables al final del brief, con el aspecto estático de las filas de Streaming Text.
+const FOLLOW_UPS = [
+  { label: 'Ver el tablero del periodo', href: '#/tablero' },
+  { label: 'Revisar las campañas con alertas de CPL', href: '#/campanas' },
+  { label: 'Ver el cruce de pauta y CRM en Datos', href: '#/datos/cruce' },
+]
+
+const SOURCE_HREF = '#/datos/fuentes'
 
 const ACTIONS = [
   'Revisar «MKT MEL 2026-1 MAESTRIAS 1»: tiene el calificado más caro, US$ 903,65.',
@@ -29,6 +33,27 @@ const ACTIONS = [
   'Error de cruce: TikTok tiene US$ 2.994,14 invertidos en campañas sin ningún lead en el CRM.',
   'Error de cruce: 407 contactos del CRM quedaron sin atribución a una red, en los últimos 30 días.',
 ]
+
+// Flecha de retorno a la izquierda, igual que en las filas de seguimiento de Streaming Text.
+function ReturnArrow({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      width="11"
+      height="11"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="var(--ink-2)"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={'shrink-0 ' + className}
+      aria-hidden
+    >
+      <path d="M9 10l-5 5 5 5" />
+      <path d="M20 4v7a4 4 0 0 1-4 4H4" />
+    </svg>
+  )
+}
 
 export default function HomeView(_props: { route: Route }) {
   return (
@@ -39,7 +64,6 @@ export default function HomeView(_props: { route: Route }) {
           Buenos días, este es tu cierre de pauta
         </h1>
         <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--text-note)]">
-          <span>Actualizado hace minutos</span>
           <span>Fuente: pauta y CRM · corte del 16 dic 2026 · día cerrado 15 dic 2026</span>
         </p>
       </header>
@@ -49,41 +73,50 @@ export default function HomeView(_props: { route: Route }) {
           <h2 className="text-foreground text-xs font-semibold tracking-wide uppercase">Vista rápida del sistema</h2>
           <p className="text-muted-foreground text-[length:var(--text-note)]">Redes sociales → CRM → leads · día cerrado</p>
         </div>
-        <ol className="grid gap-3 md:grid-cols-3">
-          {FUNNEL.map((step) => (
-            <li key={step.stage} className="space-y-2">
-              <p className="text-muted-foreground text-xs">{step.stage}</p>
-              <div className="bg-subtle h-3 rounded-[4px]">
-                <div className="bg-primary h-3 rounded-[4px]" style={{ width: step.width }} />
-              </div>
-              <p className="text-foreground text-2xl font-semibold tabular-nums">{step.value}</p>
-              <p className="text-muted-foreground text-[length:var(--text-note)]">{step.detail}</p>
-            </li>
-          ))}
-        </ol>
+        <SaffraMoneyRiver />
       </section>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="grid gap-3 md:grid-cols-3">
-          <article className="border-border bg-surface flex flex-col justify-between rounded-[4px] border p-5 md:col-span-2 md:row-span-3">
-            <div>
-              <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Lo que hizo el agente hoy</p>
-              <div className="text-foreground mt-3 space-y-3 text-[length:var(--text-body)] leading-relaxed">
-                <p>
-                  A corte de esta tarde, el agente cerró el 15 de diciembre y dejó el relato para la jefatura.
-                  Ayer se invirtieron US$ 2.610,74, un 21,1 % menos que el día anterior.
-                </p>
-                <p>
-                  Las redes generaron 80 contactos, un 15,8 % menos. El CRM registró 120 contactos y se atribuyeron 6 conversiones, un 14,3 % menos que el día anterior.
-                </p>
-                <p>
-                  El costo por contacto de plataforma quedó en US$ 16,71. En lo que va del mes van US$ 44.460,91 invertidos y 1.468 contactos de plataforma.
-                </p>
+          <article className="border-border bg-surface flex flex-col rounded-[4px] border p-5 md:col-span-2 md:row-span-3">
+            <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Lo que hizo el agente hoy</p>
+            {/* Resumen del día completo desde el inicio, sin animación de escritura; el chip de fuente va dentro de la frase. */}
+            <div className="text-ink mt-3 space-y-3 text-[13px] leading-relaxed sm:text-sm">
+              <p>
+                A corte de esta tarde, el agente cerró el 15 de diciembre y dejó el relato para la jefatura.
+                Ayer se invirtieron US$ 2.610,74, un 21,1 % menos que el día anterior.
+                <a
+                  href={SOURCE_HREF}
+                  className="bg-inset text-ink-2 shadow-hairline hover:bg-hover hover:text-ink mr-1 ml-1.5 inline-flex h-4.5 translate-y-[-1px] items-center gap-1 rounded-[5px] pr-1.5 pl-1 align-middle font-mono text-[10.5px] transition-colors duration-150"
+                >
+                  <span className="bg-primary inline-block size-2 rounded-[2px]" aria-hidden />
+                  <span>pauta y CRM</span>
+                </a>
+                Corte del 16 dic 2026, día cerrado 15 dic 2026.
+              </p>
+              <p>
+                Las redes generaron 80 contactos, un 15,8 % menos. El CRM registró 120 contactos y se atribuyeron 6 conversiones, un 14,3 % menos que el día anterior.
+              </p>
+              <p>
+                El costo por contacto de plataforma quedó en US$ 16,71. En lo que va del mes van US$ 44.460,91 invertidos y 1.468 contactos de plataforma.
+              </p>
+            </div>
+            <div className="mt-5">
+              <p className="text-ink-2 text-[12px] font-medium">Seguimientos</p>
+              <div className="mt-0.5 flex flex-col">
+                {FOLLOW_UPS.map((item) => (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    className="border-line text-ink hover:bg-hover-2 -mx-1.5 flex items-center gap-2 border-b px-1.5 py-1.5 text-left text-[12.5px] transition-colors duration-100"
+                  >
+                    <ReturnArrow />
+                    {item.label}
+                  </a>
+                ))}
               </div>
             </div>
-            <p className="text-muted-foreground mt-6 text-[length:var(--text-note)]">
-              Generado por el agente · actualizado hace minutos · fuente: pauta y CRM
-            </p>
+            <p className="text-muted-foreground mt-4 text-[length:var(--text-note)]">Fuente: pauta y CRM</p>
           </article>
 
           {METRICS.map((metric) => (
@@ -98,15 +131,21 @@ export default function HomeView(_props: { route: Route }) {
         <aside className="space-y-3">
           <section className="border-border bg-surface rounded-[4px] border p-3">
             <h2 className="text-foreground mb-2 text-xs font-semibold tracking-wide uppercase">Alertas</h2>
-            <ul className="space-y-1.5 text-[length:var(--text-body)]">
+            <ul className="flex flex-col">
               {ALERTS.map((alert) => (
                 <li key={alert}>
-                  <span className="text-muted-foreground text-[length:var(--text-note)]">alta</span> {alert}
+                  <a
+                    href="#/campanas"
+                    className="border-line text-ink hover:bg-hover-2 -mx-1.5 flex items-start gap-2 border-b px-1.5 py-1.5 text-left text-[12.5px] leading-snug transition-colors duration-100"
+                  >
+                    <ReturnArrow className="mt-0.5" />
+                    <span><span className="text-muted-foreground text-[length:var(--text-note)]">alta</span> {alert}</span>
+                  </a>
                 </li>
               ))}
             </ul>
           </section>
-          <p className="text-muted-foreground text-[length:var(--text-note)]">Fuente: hechos del periodo. Atribución en Datos.</p>
+          <p className="text-muted-foreground text-[length:var(--text-note)]"><a href={SOURCE_HREF} className="text-primary underline underline-offset-2">Fuente: hechos del periodo</a>. Atribución en Datos.</p>
         </aside>
       </div>
 
