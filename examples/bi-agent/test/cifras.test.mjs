@@ -122,9 +122,11 @@ test('alertas: el CPL y el formato son los de Campañas', () => {
   }
 })
 
-test('el informe del día cuenta las matrículas como el Panel', () => {
+test('el informe del día cuenta las conversiones del mes como el Panel', async () => {
+  const { getLabels } = await import('../src/lib/tenant.mjs')
   const { period, totals } = overview({ periodo: 'this_month' })
-  assert.ok(buildDailyReport().summary.some((line) => line.includes(`${totals.enrolled} matrículas`) && line.includes(money(totals.spend))), `${period.since} ${totals.enrolled}`)
+  const final = getLabels().final.plural.toLowerCase()
+  assert.ok(buildDailyReport().summary.some((line) => line.includes(`${totals.enrolled} ${final}`) && line.includes(money(totals.spend))), `${period.since} ${totals.enrolled} ${final}`)
 })
 
 test('red y periodo viajan entre áreas; «todas» quita la red', async () => {

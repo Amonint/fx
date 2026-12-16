@@ -1,5 +1,6 @@
 // Configuración de la universidad de DEMOSTRACIÓN. Todo lo marcado [S] es un supuesto que debe confirmar
 // la universidad (ver docs/modelo-datos.md). Cambiar un valor aquí cambia datos, métricas y respuestas.
+import { getLabels } from './tenant.mjs'
 
 // [S] Atribución: último contacto pagado antes de crear la postulación, dentro de esta ventana.
 export const ATTRIBUTION_WINDOW_DAYS = 90
@@ -91,17 +92,13 @@ export const ADVISORS = ['Carolina Mena', 'Diego Paredes', 'Lucía Andrade', 'Ma
 export const LOSS_REASONS = ['No contesta', 'Eligió otra universidad', 'Motivo económico', 'Horario incompatible', 'Programa no ofrecido']
 export const FORMS = ['Formulario de la página de destino', 'Formulario instantáneo de la red', 'Formulario de beca']
 
-// Etiquetas que ve la interfaz: la métrica final del embudo y el nombre de cada etapa vienen de aquí, no de los componentes.
-export const LABELS = {
-  final: { plural: 'Matrículas', singular: 'matrícula', perPerson: 'Costo por matrícula' },
-  stages: { leads: 'Leads', contacted: 'Contactados', qualified: 'Calificados', applied: 'Postulantes', admitted: 'Admitidos', enrolled: 'Matriculados' },
-}
+export const LABELS = getLabels()
 
 // Metas de la métrica final por dimensión (tabla dim_meta). `column` es una columna de crm_leads; `shares` reparte la meta
 // institucional de cada periodo entre los valores. Agregar una dimensión es agregar una entrada.
 const levelShare = { grado: 0.8, posgrado: 0.2 }
 const byLevel = (nivel) => PROGRAMS.filter((p) => p.nivel === nivel)
 export const GOAL_DIMENSIONS = {
-  nivel: { label: 'Nivel', column: 'nivel', shares: levelShare },
-  carrera: { label: 'Programa', column: 'carrera', shares: Object.fromEntries(PROGRAMS.map((p) => [p.programa, levelShare[p.nivel] / byLevel(p.nivel).length])) },
+  nivel: { label: 'Oferta', column: 'nivel', shares: levelShare },
+  carrera: { label: 'Línea', column: 'carrera', shares: Object.fromEntries(PROGRAMS.map((p) => [p.programa, levelShare[p.nivel] / byLevel(p.nivel).length])) },
 }

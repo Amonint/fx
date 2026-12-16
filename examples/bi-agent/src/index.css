@@ -38,7 +38,11 @@
   --chart-3: #150140;
   --chart-4: #f2b441;
   --chart-5: #e86e53;
-  --radius: 0.625rem;
+  --radius: 4px;
+  --text-note: 0.75rem;
+  --text-body: 0.875rem;
+  --text-kpi: 1.25rem;
+  --text-title: 1.5rem;
   --app-bg: #f6f6f8;
   --surface: #ffffff;
   --subtle: #f1f1f4;
@@ -113,20 +117,45 @@ h1, h2, h3 {
   }
 }
 
-@keyframes agent-shimmer { to { background-position: -200% 0; } }
-@keyframes agent-fade-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@keyframes agent-orb { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.06) rotate(12deg); } }
-.agent-shimmer {
-  background-image: linear-gradient(90deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: agent-shimmer 1.4s linear infinite;
+.agent-fade-up { opacity: 1; }
+
+/* Consola de ops: Inicio y Tablero. Geist queda de respaldo. */
+.ops-console {
+  font-family: 'IBM Plex Sans', var(--sans);
 }
-.agent-fade-up { animation: agent-fade-up 320ms cubic-bezier(0.23, 1, 0.32, 1) both; }
-@media (prefers-reduced-motion: reduce) {
-  .agent-shimmer, .agent-fade-up { animation: none; }
+.ops-console .ops-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.ops-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body);
+}
+.ops-table th,
+.ops-table td {
+  padding: 0.4rem 0.75rem;
+  vertical-align: middle;
+}
+.ops-table thead th {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+.ops-table tbody th {
+  font-weight: 500;
+  text-align: left;
+}
+.ops-table tbody td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.ops-table tbody tr + tr th,
+.ops-table tbody tr + tr td {
+  border-top: 1px solid var(--border);
 }
 
 /* Foco visible en todo control, aunque el componente quite el contorno. */

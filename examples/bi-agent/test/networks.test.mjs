@@ -29,8 +29,13 @@ test('ningún mock hereda jerarquía o campos de otra red', () => {
   }
 })
 
-test('cinco áreas más Ajustes; Historial y Plantillas ya no existen', () => {
-  assert.deepEqual(AREAS.map((area) => area.id), ['panel', 'campanas', 'asistente', 'datos', 'ajustes'])
-  assert.doesNotMatch(read('src/lib/model.mjs'), /historial|plantillas/)
-  for (const f of ['HistoryView', 'TemplatesView', 'ComingSoon', 'AccountsView']) assert.ok(!existsSync(`src/components/${f}.tsx`))
+test('siete áreas; Historial no existe; plantillas viven bajo Informes', async () => {
+  const { INFORMES_SECTIONS, canonicalHash: canon } = await import('../src/lib/model.mjs')
+  assert.deepEqual(AREAS.map((area) => area.id), ['inicio', 'tablero', 'campanas', 'informes', 'asistente', 'datos', 'configuracion'])
+  assert.doesNotMatch(read('src/lib/model.mjs'), /historial/)
+  assert.ok(existsSync(new URL('../src/components/TemplatesView.tsx', import.meta.url)))
+  assert.ok(!existsSync(new URL('../src/components/HistoryView.tsx', import.meta.url)))
+  assert.deepEqual(INFORMES_SECTIONS.map((s) => s.id), ['biblioteca', 'plantillas', 'programados'])
+  assert.equal(canon('#/plantillas'), '#/informes/plantillas')
+  assert.equal(canon('#/informes/plantillas/tpl-cpl'), '#/informes/plantillas/tpl-cpl')
 })

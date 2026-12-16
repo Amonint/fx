@@ -78,7 +78,7 @@ export default function AgentSettingsView({ tab }: { tab?: string }) {
         <h1 className="text-foreground text-2xl font-semibold tracking-tight">Configurar agente</h1>
         <p className="text-muted-foreground mt-1 text-sm">Adapta el agente a tu negocio: qué modelo usa, qué debe saber y qué datos puede consultar.</p>
       </div>
-      <SectionNav label="Secciones del agente" items={tabs.map(([k, label]) => ({ href: `#/ajustes/agente/${k}`, label, active: current === k }))} />
+      <SectionNav label="Secciones del agente" items={tabs.map(([k, label]) => ({ href: `#/configuracion/agente/${k}`, label, active: current === k }))} />
 
       <Card><CardContent className="max-w-2xl space-y-4">
         {current === 'modelo' && (<>

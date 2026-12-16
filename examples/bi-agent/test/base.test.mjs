@@ -46,22 +46,21 @@ test('formato: una sola forma de dinero, conteos y porcentajes', () => {
   assert.deepEqual([money(null), count(undefined), percent(1, 0)], ['—', '—', '—'])
 })
 
-test('rutas: cinco áreas más Ajustes y las antiguas redirigen conservando la consulta', () => {
+test('rutas: Inicio, Tablero, Campañas, Informes, Asistente, Datos y Configuración; las antiguas redirigen', () => {
   const to = {
-    '': '#/panel?periodo=academic', '#/inicio': '#/panel?periodo=academic', '#/informe': '#/panel/informe?periodo=academic', '#/alertas': '#/campanas/alertas?periodo=last_90d',
+    '': '#/inicio', '#/inicio': '#/inicio', '#/informe': '#/informes', '#/alertas': '#/inicio/alertas',
     '#/reportes/meta': '#/campanas?red=meta&periodo=last_90d', '#/reportes/whatsapp': '#/campanas?periodo=last_90d', '#/comparativa': '#/campanas?periodo=last_90d',
     '#/crm': '#/campanas/embudo?periodo=last_90d', '#/agente': '#/asistente', '#/conexiones/wa-oderbiz': '#/datos/fuentes', '#/sincronizacion': '#/datos/fuentes',
-    '#/exportar': '#/datos/exportar', '#/integraciones': '#/datos/exportar/integraciones', '#/envios/nuevo': '#/datos/envios/nuevo',
-    '#/configuracion/apariencia': '#/ajustes/apariencia', '#/configuracion/conexiones': '#/datos/fuentes',
-    '#/agente-config/reglas': '#/ajustes/agente/reglas', '#/memorias': '#/ajustes/memorias', '#/usuarios': '#/ajustes/usuarios',
-    '#/nada': '#/panel?periodo=academic', '#/panel': '#/panel?periodo=academic', '#/datos': '#/datos', '#/ajustes/perfil': '#/ajustes/perfil',
+    '#/exportar': '#/datos/exportar', '#/integraciones': '#/datos/exportar/integraciones', '#/envios/nuevo': '#/informes/programados/nuevo',
+    '#/configuracion/apariencia': '#/configuracion/apariencia', '#/configuracion/conexiones': '#/configuracion/conexiones',
+    '#/agente-config/reglas': '#/configuracion/agente/reglas', '#/memorias': '#/configuracion/memorias', '#/usuarios': '#/configuracion/usuarios',
+    '#/nada': '#/inicio', '#/panel': '#/tablero?periodo=academic', '#/datos': '#/datos', '#/ajustes/perfil': '#/configuracion/perfil',
   }
   for (const [from, expected] of Object.entries(to)) assert.equal(canonicalHash(from), expected, from)
-  // El periodo sigue en la URL aunque el enlace no lo traiga; si lo trae, manda el enlace.
   assert.equal(canonicalHash('#/crm', { periodo: 'last_7d' }), '#/campanas/embudo?periodo=last_7d')
   assert.equal(canonicalHash('#/reportes/x?periodo=last_90d', { periodo: 'last_7d' }), '#/campanas?periodo=last_90d&red=x')
-  assert.deepEqual(parseHash('#/datos/envios/nuevo?periodo=custom&since=2026-01-01&until=2026-01-31'),
-    { area: 'datos', section: 'envios', sub: 'nuevo', query: { periodo: 'custom', since: '2026-01-01', until: '2026-01-31' } })
+  assert.deepEqual(parseHash('#/informes/programados/nuevo?periodo=custom&since=2026-01-01&until=2026-01-31'),
+    { area: 'informes', section: 'programados', sub: 'nuevo', query: { periodo: 'custom', since: '2026-01-01', until: '2026-01-31' } })
   assert.equal(periodQuery({ periodo: 'last_7d', red: 'meta' }), '?periodo=last_7d')
   assert.equal(periodQuery({}), '?periodo=last_30d')
 })
@@ -169,9 +168,9 @@ test('permisos de las dos APIs: un viewer solo recibe lo suyo', async () => {
   })
 })
 
-test('el Panel abre en su periodo aunque otra área haya elegido uno; el enlace explícito manda', () => {
-  assert.equal(canonicalHash('#/panel', { periodo: 'last_7d' }), '#/panel?periodo=academic')
-  assert.equal(canonicalHash('#/panel?periodo=last_30d', { periodo: 'last_7d' }), '#/panel?periodo=last_30d')
+test('el Tablero abre en su periodo aunque otra área haya elegido uno; el enlace explícito manda', () => {
+  assert.equal(canonicalHash('#/panel', { periodo: 'last_7d' }), '#/tablero?periodo=academic')
+  assert.equal(canonicalHash('#/tablero?periodo=last_30d', { periodo: 'last_7d' }), '#/tablero?periodo=last_30d')
   assert.equal(canonicalHash('#/campanas', { periodo: 'last_7d' }), '#/campanas?periodo=last_7d')
 })
 
@@ -185,8 +184,8 @@ test('Orgánico es un área oculta: Campañas con Instagram y las rutas antiguas
 test('el periodo por defecto de un área no se arrastra a las demás', () => {
   const tras = (...hashes) => hashes.reduce((kept, hash) => keptAfter(kept, canonicalHash(hash, kept)), {})
   // La app lee dos veces la misma URL al cargar: la segunda ya trae el periodo escrito.
-  assert.equal(canonicalHash('#/campanas', tras('#/panel', '#/panel?periodo=academic')), '#/campanas?periodo=last_90d')
-  assert.equal(canonicalHash('#/campanas', tras('#/panel?periodo=last_7d')), '#/campanas?periodo=last_7d')
-  assert.equal(canonicalHash('#/campanas', tras('#/campanas?periodo=last_7d', '#/panel')), '#/campanas?periodo=last_7d')
+  assert.equal(canonicalHash('#/campanas', tras('#/tablero', '#/tablero?periodo=academic')), '#/campanas?periodo=last_90d')
+  assert.equal(canonicalHash('#/campanas', tras('#/tablero?periodo=last_7d')), '#/campanas?periodo=last_7d')
+  assert.equal(canonicalHash('#/campanas', tras('#/campanas?periodo=last_7d', '#/tablero')), '#/campanas?periodo=last_7d')
   assert.equal(canonicalHash('#/campanas', tras('#/campanas?periodo=last_7d', '#/campanas?periodo=last_90d')), '#/campanas?periodo=last_90d')
 })

@@ -4,7 +4,8 @@ import { openDatabase, scopePauta } from './database.mjs'
 import { cost } from './metrics.mjs'
 import { NETWORK_NAMES } from './model.mjs'
 import { addDays, ecuadorToday, previousPeriod, resolveDatePreset, resolvePeriod } from './period.mjs'
-import { GOAL_DIMENSIONS, LABELS, MATURITY_DAYS } from './universidad.mjs'
+import { getLabels } from './tenant.mjs'
+import { GOAL_DIMENSIONS, MATURITY_DAYS } from './universidad.mjs'
 import { UNATTRIBUTED } from './ingest.mjs'
 import { getFreshness } from './syncState.mjs'
 
@@ -221,7 +222,7 @@ export function overview({ periodo, since, until, red } = {}, now = new Date()) 
       leadsWeak: stage('weak'), leadsUnattributed: stage('unattributed'),
       untraceable: untraceable({ since: period.since, until: period.until }, networks),
     },
-    byNetwork: byNetworkOf(campaigns), pace, goals: goalsOf(pace), labels: LABELS,
+    byNetwork: byNetworkOf(campaigns), pace, goals: goalsOf(pace), labels: getLabels(),
     ...detail,
     // «Sin atribución» no es una campaña: son personas sin anuncio al que atribuirlas (offline, directo o sin identificadores).
     campaigns: detail.campaigns.filter((c) => c.name !== UNATTRIBUTED),

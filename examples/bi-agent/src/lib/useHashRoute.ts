@@ -29,7 +29,7 @@ export function setQuery(changes: Query) {
 }
 
 export function useHashRoute(): Route {
-  const [route, setRoute] = useState<Route>(() => (typeof window === 'undefined' ? { area: 'panel', query: {} } : read()))
+  const [route, setRoute] = useState<Route>(() => (typeof window === 'undefined' ? { area: 'inicio', query: {} } : read()))
   useEffect(() => {
     const sync = () => setRoute(read())
     sync()

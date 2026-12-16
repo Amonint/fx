@@ -175,6 +175,7 @@ const TOKEN_FEED = /^\/api\/feeds\/[^/]+$/ // la ruta exige su propio token
 const VIEWER = [
   ['GET', /^\/api\/sync\/status$/],
   ['GET', /^\/api\/(alerts|daily-report)$/], // filtran por el recorte de la petición
+  ['GET', /^\/api\/templates(\/[^/]+)?$/], // galería de plantillas bajo Informes
   ['GET', /^\/api\/crm$/],
   ['GET', /^\/api\/(overview|sources)$/], // recortan por el acceso de la petición
   ['GET', /^\/api\/(desglose|desglose-dimension|leads|lead|anuncio)$/], // recortan por el acceso de la petición
@@ -198,7 +199,8 @@ const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-re
 // Sin login, solo se atiende a este equipo; de fuera, únicamente los feeds, que exigen su token.
 // El Host y las cabeceras de proxy delatan un túnel local (llega desde 127.0.0.1) y el "DNS rebinding".
 export function refuseRemote({ method, pathname, address, headers }) {
-  if (authEnabled()) return false
+  // BI_AUTH=1 (login) o BI_PUBLIC=1 (demo público sin login) permiten tráfico remoto.
+  if (authEnabled() || process.env.BI_PUBLIC === '1') return false
   if (['GET', 'HEAD'].includes(method) && TOKEN_FEED.test(pathname)) return false
   return !LOOPBACK.test(address ?? '') || !LOCAL_HOST.test(headers.get('host') ?? '') || PROXY_HEADERS.some((name) => headers.has(name))
 }

@@ -28,6 +28,19 @@ export function appStore() {
     CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, user_id TEXT, content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, user_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS messages (conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, role TEXT NOT NULL, content_json TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (conversation_id, seq));
+    -- Informes: plantillas de reporte y envíos programados (America/Guayaquil)
+    CREATE TABLE IF NOT EXISTS report_templates (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+      network TEXT NOT NULL, spec_json TEXT NOT NULL, recommended INTEGER NOT NULL DEFAULT 0,
+      used_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS report_schedules (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, template_id TEXT, network TEXT,
+      format TEXT NOT NULL DEFAULT 'xlsx', frequency TEXT NOT NULL,
+      weekdays_json TEXT NOT NULL DEFAULT '[]', month_day INTEGER, time TEXT NOT NULL,
+      timezone TEXT NOT NULL DEFAULT 'America/Guayaquil', recipients_json TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1, last_run_at TEXT, last_run_status TEXT, created_at TEXT NOT NULL
+    );
   `)
   // Columnas añadidas después: las bases ya creadas no las reciben con CREATE TABLE IF NOT EXISTS.
   for (const column of ['demo INTEGER NOT NULL DEFAULT 0', "trigger_kind TEXT NOT NULL DEFAULT 'manual'"]) {

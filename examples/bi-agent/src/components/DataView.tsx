@@ -2,7 +2,6 @@ import MappingEditor from './MappingEditor'
 import DemoBadge from './DemoBadge'
 import ExportView from './ExportView'
 import IntegrationsView from './IntegrationsView'
-import SchedulesView from './SchedulesView'
 import SyncView from './SyncView'
 import { useUser } from './session'
 import { SectionNav } from './ui/panel'
@@ -12,7 +11,7 @@ import { count, dateRange, money, percent } from '@/lib/format.mjs'
 import { blockedReason, NETWORK_NAMES, parseHash, periodQuery, type Campaign, type Overview, type Query, type Route } from '@/lib/model.mjs'
 import { useApi } from '@/lib/useApi'
 
-const SECTIONS = [['fuentes', 'Fuentes'], ['cruce', 'Cruce'], ['exportar', 'Exportar y Power BI'], ['envios', 'Envíos']]
+const SECTIONS = [['fuentes', 'Fuentes'], ['cruce', 'Cruce'], ['exportar', 'Exportar y Power BI']]
 
 // Campañas sin pareja: qué lado tiene el nombre, cuánto pesa y por qué no cruza.
 // En móvil quedan campaña (con red y motivo debajo) y la cifra; el resto de columnas aparece desde sm.
@@ -97,7 +96,6 @@ export default function DataView({ route }: { route: Route }) {
     <>
       <SectionNav label="Secciones de Datos" items={SECTIONS.map(([key, label]) => ({ href: `#/datos/${key}`, label, active: section === key })).filter((i) => !blockedReason(user, parseHash(i.href)))} />
       {section === 'cruce' ? <><CrossView query={query} />{user?.role !== 'viewer' && <MappingEditor />}</>
-        : section === 'envios' ? <SchedulesView key={sub ?? 'list'} isNew={sub === 'nuevo'} />
         : section === 'exportar' ? <>
           {!blockedReason(user, parseHash('#/datos/exportar/integraciones')) && <p className="mb-4 text-sm">
             <a className="text-primary font-medium underline" href={integrations ? '#/datos/exportar' : '#/datos/exportar/integraciones'}>{integrations ? 'Exportar datos' : 'Power BI e integraciones'}</a>

@@ -193,7 +193,7 @@ export default function AgentView({ query }: { query: Query }) {
               <ThinkingState state={state} />
               {state.plan && <p className="text-sm text-muted-foreground">{plainText(state.plan)}</p>}
               {state.remembered.map((fact: string) => (
-                <p key={fact} className="bg-brand-soft rounded-lg px-3 py-2 text-sm">Guardado en <a href="#/ajustes/memorias" className="text-primary font-medium underline-offset-4 hover:underline">Memorias</a>: {fact}</p>
+                <p key={fact} className="bg-brand-soft rounded-lg px-3 py-2 text-sm">Guardado en <a href="#/configuracion/memorias" className="text-primary font-medium underline-offset-4 hover:underline">Memorias</a>: {fact}</p>
               ))}
               {state.awaitingApproval && (
                 <ApprovalCard
@@ -212,7 +212,7 @@ export default function AgentView({ query }: { query: Query }) {
                   <Button variant="outline" size="sm" onClick={() => retry(message)} disabled={busy}>Reintentar</Button>
                   {user?.role === 'viewer'
                     ? <span>Si se repite, pide a un administrador que revise el agente.</span>
-                    : <a href="#/ajustes/agente/modelo" className="font-medium underline underline-offset-4">Configurar agente</a>}
+                    : <a href="#/configuracion/agente/modelo" className="font-medium underline underline-offset-4">Configurar agente</a>}
                 </div>
               )}
               {recs.length > 0 && <RecommendationCard options={recs} onAccept={(key) => accept(message, key)} />}

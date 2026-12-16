@@ -2,12 +2,12 @@
 
 ## Rutas
 
-Áreas y rutas viven en `src/lib/model.mjs`: `#/panel`, `#/campanas`, `#/admisiones`, `#/asistente`, `#/datos/{fuentes,cruce,exportar,envios}` y `#/ajustes`. Las rutas anteriores redirigen.
+Áreas y rutas viven en `src/lib/model.mjs`: `#/inicio`, `#/tablero`, `#/campanas`, `#/informes`, `#/asistente`, `#/datos/{fuentes,cruce,exportar}` y `#/configuracion`. `#/panel` redirige a Tablero, `#/ajustes` a Configuración, `#/envios` a Informes › Programados.
 
 | Parámetro | Uso |
 |---|---|
 | `periodo` (más `since` y `until` si es `custom`) | Periodo común del selector superior. Se conserva al navegar. |
-| `red` | `meta`, `google`, `tiktok`, `linkedin` o `x`; en Campañas, además `instagram`. Se conserva al navegar y `red=todas` lo quita. Panel, Admisiones y Datos › Cruce muestran todas las redes y lo avisan en pantalla. |
+| `red` | `meta`, `google`, `tiktok`, `linkedin` o `x`; en Campañas, además `instagram`. Se conserva al navegar y `red=todas` lo quita. Tablero y Datos › Cruce muestran todas las redes y lo avisan en pantalla. |
 | `pregunta` | Pregunta que otra pantalla deja escrita en el Asistente (`#/asistente?pregunta=...`). |
 
 Filtro por red: `#/campanas?red=meta`, `#/campanas?red=google` (pauta de búsqueda y display; no es red social), `#/organico` (Instagram es orgánico, fuera de la pauta; se llega desde Datos › Fuentes), `#/campanas?red=tiktok`, `#/campanas?red=linkedin` y `#/campanas?red=x`.
@@ -16,7 +16,9 @@ Filtro por red: `#/campanas?red=meta`, `#/campanas?red=google` (pauta de búsque
 
 | Ruta | API consumida | Contenido |
 |---|---|---|
-| `#/panel` | `/api/overview` | Cifras del periodo, embudo y acciones. |
+| `#/inicio` | `/api/facts`, `/api/daily-report`, `/api/alerts` | Resumen del día, alertas (máx. 5) y acciones. |
+| `#/tablero` | `/api/overview` | Cifras del periodo, KPI con meta y variación, embudo. |
+| `#/informes` | `/api/daily-report` | Biblioteca; Programados absorbe los envíos. |
 | `#/campanas` y `#/campanas/creatividades` | `/api/overview`; el panel de una campaña usa `/api/networks-compare` | Rendimiento y anuncios, con filtro de red. |
 | `#/campanas/audiencia` | `/api/graph/v27.0` (Meta), `/api/network-dashboard` (LinkedIn), `/api/instagram-dashboard` | Audiencia por red. |
 | `#/campanas/organico` | `/api/instagram-dashboard` | Instagram orgánico. |

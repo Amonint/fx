@@ -20,7 +20,7 @@ type Data = {
 }
 
 const DIMENSIONS = [['zona', 'Zona'], ['ciudad', 'Ciudad'], ['carrera', 'Programa'], ['centro', 'Centro']] as const
-const STAGES = [['leads', 'Leads'], ['contacted', 'Contactados'], ['qualified', 'Calificados'], ['registered', 'Inscritos'], ['enrolled', 'Matriculados']] as const
+const STAGES = [['leads', 'Contactos'], ['contacted', 'Contactados'], ['qualified', 'Calificados'], ['registered', 'Oportunidades'], ['enrolled', 'Conversiones']] as const
 
 export default function EmbudoView() {
   const user = useUser()
@@ -34,12 +34,12 @@ export default function EmbudoView() {
   return (
     <section className="space-y-6">
       <div>
-        <h2 className="text-foreground text-xl font-semibold tracking-tight">¿Dónde se caen los interesados?</h2>
-        <p className="text-muted-foreground mt-1 text-sm">Leads del CRM que ingresaron {period ? `del ${dateRange(period)}` : 'en el periodo'}, según la etapa a la que llegaron.</p>
+        <h2 className="text-foreground text-xl font-semibold tracking-tight">Embudo</h2>
+        <p className="text-muted-foreground mt-1 text-sm">CRM · ingresos {period ? dateRange(period) : 'del periodo'}, por etapa.</p>
         {user?.role === 'viewer' && <p className="text-muted-foreground mt-1 text-sm">Ves solo las campañas de las redes y cuentas que tienes asignadas.</p>}
       </div>
       {(invalid || error) && <p role="alert" className="text-destructive text-sm">{invalid ?? `No se pudieron cargar los datos: ${error}`}</p>}
-      {!data && !invalid && !error && <p className="text-muted-foreground text-sm">Cargando admisiones…</p>}
+      {!data && !invalid && !error && <p className="text-muted-foreground text-sm">Cargando embudo…</p>}
       {data && <>
         <div className="space-y-2">
           <ol className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -57,17 +57,17 @@ export default function EmbudoView() {
 
         <Card id="admisiones-desglose" tabIndex={-1} className="scroll-mt-28">
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="flex flex-wrap items-center gap-2 text-base">Matrícula por {label.toLowerCase()}</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">Conversiones por {label.toLowerCase()}</CardTitle>
             <label className="text-muted-foreground flex items-center gap-2 text-xs">Dimensión
               <select className={`${inputClass} w-auto`} value={dimension} onChange={(e) => setDimension(e.target.value as typeof dimension)}>{DIMENSIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             </label>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-muted-foreground text-xs">Datos sintéticos. Cada persona cuenta una vez, con su primer programa; el asistente puede contar postulaciones por programa. «Inscr.» son quienes enviaron postulación.</p>
+            <p className="text-muted-foreground text-xs">Demostración. Una persona, un registro. Oport. = etapa de oportunidad.</p>
             {data.rankings[dimension].length ? (
               <div className="max-h-112 overflow-auto">
                 <Table className="max-md:text-xs max-md:[&_td]:px-1 max-md:[&_th]:px-1">
-                  <TableHeader><TableRow>{[label, 'Leads', 'Contact.', 'Calif.', 'Inscr.', 'Matríc.', 'Tasa'].map((h, i) => <TableHead key={h} className={i ? 'text-right' : ''}>{h}</TableHead>)}</TableRow></TableHeader>
+                  <TableHeader><TableRow>{[label, 'Contactos', 'Contact.', 'Calif.', 'Oport.', 'Conv.', 'Tasa'].map((h, i) => <TableHead key={h} className={i ? 'text-right' : ''}>{h}</TableHead>)}</TableRow></TableHeader>
                   <TableBody>{data.rankings[dimension].map((r) => (
                     <TableRow key={r.name}>
                       <TableCell className="font-medium whitespace-normal">{dimension === 'zona' ? `Zona ${r.name}` : r.name}</TableCell>
