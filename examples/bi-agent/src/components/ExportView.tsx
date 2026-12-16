@@ -181,7 +181,7 @@ export default function ExportView({ query }: { query: Query }) {
         </div>
       </div>
 
-      {network !== 'meta' && <p role="note" className="bg-amber-soft text-foreground rounded-lg px-3 py-2 text-sm">El periodo de la barra <b>no se aplica</b> a las tablas de {networks.find(([k]) => k === network)?.[1]}: se descargan completas, {network === 'instagram' ? 'con todo el historial de la demo' : 'con los últimos 7 días cerrados que guarda la demo'}. Solo Meta Ads filtra por fechas.</p>}
+      {network !== 'meta' && <p role="note" className="bg-amber-soft text-foreground rounded-lg px-3 py-2 text-sm">El periodo de la barra <b>no se aplica</b> a las tablas de {networks.find(([k]) => k === network)?.[1]}: se descargan completas, {['instagram', 'google', 'crm'].includes(network) ? 'con todo el historial de la demo' : 'con los últimos 7 días cerrados que guarda la demo'}. Solo Meta Ads filtra por fechas.</p>}
 
       {network === 'meta' ? <MetaPicker key={`${query.periodo}${query.since}${query.until}`} range={range} onSpec={setSpec} onFeedBlocked={setBlocked} /> : <NetworkExportPanel key={network} network={network} onSpec={setSpec} />}
 
