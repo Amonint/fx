@@ -240,3 +240,29 @@ a:hover .animated-underline,
 .animated-underline:hover {
   background-size: 100% 1px;
 }
+
+/* Tokens del componente Treemap Chart. No reemplazan la paleta del demo. */
+:root {
+  --raised: var(--surface);
+  --fg: var(--foreground);
+  --fg-muted: var(--muted-foreground);
+  --highlight: oklch(1 0 0 / 0.8);
+  --sh-raised: inset 0 1px 0 0 var(--highlight), 0 1px 2px 0 oklch(0.22 0.025 264 / 0.05);
+  --ease-hairline: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark {
+  --raised: var(--surface);
+  --fg: var(--foreground);
+  --fg-muted: var(--muted-foreground);
+  --highlight: oklch(1 0 0 / 0.06);
+  --sh-raised: inset 0 1px 0 0 var(--highlight), 0 1px 2px 0 oklch(0 0 0 / 0.3);
+}
+
+@theme inline {
+  --color-raised: var(--raised);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --shadow-raised: var(--sh-raised);
+  --ease-hairline: cubic-bezier(0.16, 1, 0.3, 1);
+}

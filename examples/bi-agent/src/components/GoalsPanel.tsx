@@ -111,10 +111,6 @@ export default function GoalsPanel() {
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm">Proyección lineal: lo acumulado más el promedio de los últimos 7 días cerrados por los días que faltan.</p>
       {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {data.goals.map((g) => <GoalCard key={g.id} g={g} onDelete={() => { if (window.confirm('¿Eliminar esta meta?')) change(api<State>(`/api/goals?id=${g.id}`, 'DELETE')) }} />)}
-      </div>
-      {!data.goals.length && <p className="text-muted-foreground text-sm">Todavía no hay metas.</p>}
       <Card>
         <CardHeader><CardTitle>Nueva meta</CardTitle></CardHeader>
         <CardContent>
@@ -129,6 +125,10 @@ export default function GoalsPanel() {
           </form>
         </CardContent>
       </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {data.goals.map((g) => <GoalCard key={g.id} g={g} onDelete={() => { if (window.confirm('¿Eliminar esta meta?')) change(api<State>(`/api/goals?id=${g.id}`, 'DELETE')) }} />)}
+      </div>
+      {!data.goals.length && <p className="text-muted-foreground text-sm">Todavía no hay metas.</p>}
     </div>
   )
 }
