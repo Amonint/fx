@@ -12,7 +12,7 @@ export const PRIMARY_AREAS = AREAS.filter((a) => !['datos', 'configuracion'].inc
 
 // Informes: biblioteca #/informes, plantillas #/informes/plantillas[:/id], envíos #/informes/programados[/nuevo].
 export const INFORMES_SECTIONS = [
-  { id: 'biblioteca', href: '#/informes', label: 'Biblioteca' },
+  { id: 'biblioteca', href: '#/informes', label: 'Informes' },
   { id: 'plantillas', href: '#/informes/plantillas', label: 'Plantillas' },
   { id: 'programados', href: '#/informes/programados', label: 'Envíos programados', admin: true },
 ]
