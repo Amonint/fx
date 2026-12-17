@@ -1,186 +1,253 @@
+import { useState } from 'react'
 import DataStamp from './DataStamp'
-import KpiCard from './KpiCard'
-import EChartFrame from './charts/EChartFrame'
 import GoalsPanel from './GoalsPanel'
+import EChartFrame from './charts/EChartFrame'
+import { TreemapChart, type TreemapNode } from '@/components/ui/treemap-chart'
 import { useUser } from './session'
-import { count, dateRange, money, percent } from '@/lib/format.mjs'
-import { periodQuery, type Overview, type Route } from '@/lib/model.mjs'
 import { useSources } from '@/lib/status'
-import { useJson } from '@/lib/useApi'
+import type { Route } from '@/lib/model.mjs'
 
-const nf = (n: number) => count(Math.round(n))
+// Tablero estático con cifras curadas de admisiones de una universidad en Ecuador (estilo UTPL),
+// ciclo octubre 2026 – febrero 2027, corte al 15 dic 2026. No consulta la API.
 
-function headline(p: NonNullable<Overview['pace']>, final: string) {
-  const spendPct = Math.round((p.spend / (p.budget || 1)) * 100)
-  return `${final}: ${nf(p.enrolled)} / ${nf(p.goal)} · inversión ${money(p.spend)} (${spendPct}% del presupuesto)`
-}
+const nf = (n: number) => new Intl.NumberFormat('es-EC').format(n)
+const money = (n: number) => 'US$ ' + new Intl.NumberFormat('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
+const pct = (a: number, b: number) => new Intl.NumberFormat('es-EC', { maximumFractionDigits: 1 }).format((a / b) * 100) + ' %'
 
-function Bullet({ label, value, goal, expected, shown, goalText, href }: { label: string; value: number; goal: number; expected: number; shown: string; goalText: string; href: string }) {
-  const pct = (n: number) => `${Math.min(100, (n / (goal || 1)) * 100)}%`
-  return (
-    <a href={href} className="border-border bg-surface hover:bg-subtle block space-y-2 rounded-[4px] border p-3 no-underline">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-foreground text-[length:var(--text-body)] font-semibold">{label}</p><p className="text-muted-foreground ops-mono text-[length:var(--text-note)]">{goalText}</p></div>
-      <p className="text-foreground text-[length:var(--text-kpi)] font-semibold tabular-nums">{shown}</p>
-      <div className="bg-muted relative h-2 rounded-[4px]" role="progressbar" aria-label={label} aria-valuenow={Math.round((value / (goal || 1)) * 100)} aria-valuemin={0} aria-valuemax={100}>
-        <div className="bg-primary h-2 rounded-[4px]" style={{ width: pct(value) }} />
-        <div className="bg-foreground absolute -top-1 h-4 w-px" title="Esperado a la fecha" style={{ left: pct(expected) }} />
-      </div>
-      <p className="text-muted-foreground text-[length:var(--text-note)]">Marca: esperado a la fecha (prorrateo lineal).</p>
-    </a>
-  )
-}
+const KPIS = [
+  { label: 'Inversión en pauta', value: money(199327.95), note: '+58,8 % frente al periodo anterior', href: '#/campanas/pauta' },
+  { label: 'Prospectos registrados en el CRM', value: nf(8621), note: '+23,5 % frente al periodo anterior', href: '#/campanas/embudo' },
+  { label: 'Postulantes', value: nf(2400), note: '27,8 % de los prospectos', href: '#/campanas/embudo' },
+  { label: 'Costo por prospecto', value: money(23.12), note: 'inversión / prospectos del CRM', href: '#/campanas/pauta' },
+  { label: 'Matrículas', value: nf(283), note: 'de una meta de 550 en el ciclo', href: '#/campanas/embudo' },
+]
 
-function weekChart(weeks: NonNullable<Overview['pace']>['weeks'], real: 'spend' | 'enrolled', line: 'budgetToDate' | 'goalToDate', realName: string, lineName: string) {
+const FUNNEL = [
+  ['Prospectos', 8621], ['Contactados', 6098], ['Postulantes calificados', 2400], ['Admitidos', 438], ['Matriculados', 192],
+] as const
+
+const FACULTIES = [
+  { name: 'Facultad de Ciencias Económicas y Empresariales', actual: 74, goal: 140 },
+  { name: 'Facultad de Ciencias Jurídicas y Políticas', actual: 52, goal: 95 },
+  { name: 'Facultad de Ciencias Sociales, Educación y Humanidades', actual: 61, goal: 120 },
+  { name: 'Facultad de Ingenierías y Arquitectura', actual: 58, goal: 115 },
+  { name: 'Modalidad Abierta y a Distancia (posgrados)', actual: 38, goal: 80 },
+]
+
+const CAMPAIGNS = [
+  { name: 'Admisiones pregrado presencial · oct 2026', channel: 'Meta Ads', leads: 1842, spend: 31250.4, enrolled: 61 },
+  { name: 'Búsqueda posgrados · maestrías 2027', channel: 'Google Ads', leads: 1115, spend: 5856.35, enrolled: 30 },
+  { name: 'Modalidad abierta y a distancia · nacional', channel: 'TikTok Ads', leads: 957, spend: 18760.34, enrolled: 19 },
+  { name: 'Posgrados ejecutivos · profesionales', channel: 'LinkedIn Ads', leads: 252, spend: 52421.91, enrolled: 10 },
+  { name: 'Captación nacional · video', channel: 'X Ads', leads: 3213, spend: 77893.7, enrolled: 42 },
+]
+
+const CHANNELS = [
+  { name: 'Redes sociales (pauta)', leads: 6904, enrolled: 151 },
+  { name: 'Referidos de estudiantes y alumni', leads: 812, enrolled: 24 },
+  { name: 'Eventos, ferias y visitas a colegios', leads: 541, enrolled: 11 },
+  { name: 'Sitio web y canales orgánicos', leads: 364, enrolled: 6 },
+]
+
+const SCHOLARSHIPS = [
+  { label: 'Solicitudes de beca recibidas', value: 318 },
+  { label: 'En seguimiento por admisiones', value: 124 },
+  { label: 'Con documentación pendiente', value: 67 },
+  { label: 'Becas aprobadas', value: 81 },
+  { label: 'Solicitudes no otorgadas', value: 46 },
+]
+
+const WEEKS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9']
+const ENROLLED_CUM = [18, 41, 69, 98, 132, 171, 208, 247, 283]
+const GOAL_CUM = [31, 61, 92, 122, 153, 184, 214, 245, 275]
+
+const TREEMAP: TreemapNode[] = [
+  {
+    label: 'Pauta en redes',
+    children: [
+      { label: 'Redes sociales (pauta)', value: 6904 },
+    ],
+  },
+  {
+    label: 'Captación propia',
+    children: [
+      { label: 'Referidos de estudiantes y alumni', value: 812 },
+      { label: 'Eventos, ferias y visitas a colegios', value: 541 },
+      { label: 'Sitio web y canales orgánicos', value: 364 },
+    ],
+  },
+]
+
+const card = 'border-border bg-surface rounded-[4px] border p-3'
+const h2 = 'text-foreground mb-2 text-xs font-semibold tracking-wide uppercase'
+
+function weekChart() {
   return {
-    grid: { left: 8, right: 12, top: 28, bottom: 4, containLabel: true }, tooltip: { trigger: 'axis' }, legend: { top: 0, data: [realName, lineName] },
-    xAxis: { type: 'category', data: weeks.map((w) => `S${w.week}`) }, yAxis: { type: 'value' },
+    grid: { left: 8, right: 12, top: 28, bottom: 4, containLabel: true }, tooltip: { trigger: 'axis' }, legend: { top: 0, data: ['Matrículas acumuladas', 'Meta prorrateada'] },
+    xAxis: { type: 'category', data: WEEKS }, yAxis: { type: 'value' },
     series: [
-      { name: realName, type: 'line', showSymbol: false, areaStyle: { opacity: 0.08 }, data: weeks.map((w) => Math.round(w[real])) },
-      { name: lineName, type: 'line', showSymbol: false, lineStyle: { type: 'dashed' }, data: weeks.map((w) => Math.round(w[line])) },
+      { name: 'Matrículas acumuladas', type: 'line', showSymbol: false, areaStyle: { opacity: 0.08 }, data: ENROLLED_CUM },
+      { name: 'Meta prorrateada', type: 'line', showSymbol: false, lineStyle: { type: 'dashed' }, data: GOAL_CUM },
     ],
   }
 }
 
-function Pace({ pace, final }: { pace: NonNullable<Overview['pace']>; final: string }) {
-  return (
-    <div className="grid gap-3 lg:grid-cols-2">
-      {([['enrolled', 'goalToDate', `${final} acumuladas`, 'Meta prorrateada'], ['spend', 'budgetToDate', 'Inversión acumulada', 'Presupuesto prorrateado']] as const).map(([real, line, a, b]) => (
-        <section key={real} className="border-border bg-surface rounded-[4px] border p-3">
-          <h2 className="text-foreground mb-2 text-xs font-semibold tracking-wide uppercase">{a} por semana</h2>
-          <EChartFrame option={weekChart(pace.weeks, real, line, a.split(' ')[0], b) as never} height={200} />
-        </section>
-      ))}
-    </div>
-  )
-}
-
-function Funnel({ funnel, labels }: { funnel: Overview['funnel']; labels: Overview['labels'] }) {
-  const rows = [
-    [labels.stages.leads, funnel.leads],
-    [labels.stages.contacted, funnel.contacted],
-    [labels.stages.qualified, funnel.qualified],
-    [labels.stages.applied, funnel.registered],
-    [labels.stages.enrolled, funnel.enrolled],
-  ] as const
-  const max = rows[0][1] || 1
-  return (
-    <section className="border-border bg-surface rounded-[4px] border p-3">
-      <h2 className="text-foreground mb-2 text-xs font-semibold tracking-wide uppercase">Embudo del periodo</h2>
-      <div className="space-y-1.5">
-        {rows.map(([name, n], i) => (
-          <div key={name} className="grid grid-cols-[7.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 text-[length:var(--text-body)]">
-            <span className="truncate">{name}</span>
-            <span className="bg-muted h-2 rounded-[4px]"><span className="bg-primary block h-2 rounded-[4px]" style={{ width: `${Math.min(100, (n / max) * 100)}%` }} /></span>
-            <span className="ops-mono text-right tabular-nums">{count(n)}{i ? <span className="text-muted-foreground"> {percent(n, rows[0][1])}</span> : null}</span>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function Networks({ rows, labels }: { rows: Overview['byNetwork']; labels: Overview['labels'] }) {
-  const items = rows.map((n) => ({
-    key: n.network, name: n.name, href: `#/campanas?red=${n.network === 'varias' ? 'todas' : n.network}`,
-    cells: [
-      ['Inversión', money(n.spend)],
-      [labels.stages.leads, n.crmLeads === null ? '—' : count(n.crmLeads)],
-      [`Costo/${labels.stages.qualified.toLowerCase().replace(/s$/, '')}`, money(n.costPerQualified)],
-      [labels.final.plural, count(n.enrolled)],
+function facultyChart() {
+  return {
+    grid: { left: 8, right: 24, top: 28, bottom: 4, containLabel: true }, tooltip: { trigger: 'axis' }, legend: { top: 0, data: ['Matrículas', 'Meta'] },
+    xAxis: { type: 'value' },
+    yAxis: { type: 'category', inverse: true, data: FACULTIES.map((f) => f.name.replace('Facultad de ', '')) },
+    series: [
+      { name: 'Matrículas', type: 'bar', data: FACULTIES.map((f) => f.actual) },
+      { name: 'Meta', type: 'bar', data: FACULTIES.map((f) => f.goal) },
     ],
-  }))
-  return (
-    <section className="border-border bg-surface rounded-[4px] border p-3">
-      <h2 className="text-foreground mb-2 text-xs font-semibold tracking-wide uppercase">Resultado por canal</h2>
-      {!items.length && <p className="text-muted-foreground text-[length:var(--text-body)]">Sin pauta en este periodo.</p>}
-      {items.length > 0 && <table className="ops-table hidden md:table">
-        <thead><tr>{['Canal', ...items[0].cells.map(([h]) => h)].map((h, i) => <th key={h} scope="col" className={i ? 'text-right' : 'text-left'}>{h}</th>)}</tr></thead>
-        <tbody>{items.map((n) => (
-          <tr key={n.key}>
-            <th scope="row"><a className="text-primary underline" href={n.href}>{n.name}</a></th>
-            {n.cells.map(([h, v]) => <td key={h}>{v}</td>)}
-          </tr>
-        ))}</tbody>
-      </table>}
-      <ul className="space-y-2 md:hidden">{items.map((n) => (
-        <li key={n.key} className="border-border rounded-[4px] border p-3">
-          <a className="text-primary text-[length:var(--text-body)] font-semibold underline" href={n.href}>{n.name}</a>
-          <dl className="mt-2 grid grid-cols-2 gap-2">{n.cells.map(([h, v]) => <div key={h}><dt className="text-muted-foreground text-[length:var(--text-note)]">{h}</dt><dd className="ops-mono text-foreground text-[length:var(--text-body)] tabular-nums">{v}</dd></div>)}</dl>
-        </li>
-      ))}</ul>
-    </section>
-  )
+  }
 }
 
-function Goals({ rows, labels }: { rows: Overview['goals']; labels: Overview['labels'] }) {
-  if (!rows.length) return null
-  return (
-    <section className="border-border bg-surface rounded-[4px] border p-3">
-      <h2 className="text-foreground mb-2 text-xs font-semibold tracking-wide uppercase">{labels.final.plural} contra la meta, por dimensión</h2>
-      <div className="space-y-3">
-        {[...Map.groupBy(rows, (r) => r.dimension)].map(([dimension, list]) => (
-          <div key={dimension}>
-            <h3 className="text-foreground mb-1.5 text-[length:var(--text-body)] font-semibold">{list[0].label}</h3>
-            <ul className="space-y-1">{list.map((r) => (
-              <li key={r.valor} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-[length:var(--text-body)] md:grid-cols-[14rem_minmax(0,1fr)_12rem]">
-                <span className="text-foreground truncate" title={r.valor}>{r.valor}</span>
-                <span className="bg-muted relative hidden h-2 rounded-[4px] md:block" role="img" aria-label={`${r.valor}: ${nf(r.actual)} de ${nf(r.objetivo)}`}>
-                  <span className="bg-primary block h-2 rounded-[4px]" style={{ width: `${Math.min(100, (r.actual / (r.objetivo || 1)) * 100)}%` }} />
-                  <span className="bg-foreground absolute -top-0.5 h-3 w-px" style={{ left: `${Math.min(100, (r.esperado / (r.objetivo || 1)) * 100)}%` }} />
-                </span>
-                <span className="ops-mono text-muted-foreground text-right text-[length:var(--text-note)] tabular-nums">{nf(r.actual)} de {nf(r.objetivo)} · esperado {nf(r.esperado)}</span>
-              </li>
-            ))}</ul>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-export default function PanelView({ route }: { route: Route }) {
+export default function PanelView(_props: { route: Route }) {
   const user = useUser()
   const sources = useSources()
-  const query = periodQuery(route.query)
-  const { data, error } = useJson<Overview>(`/api/overview${query}`)
-  const L = data?.labels
+  const [tab, setTab] = useState<'resumen' | 'facultad' | 'canal' | 'campana' | 'metas'>('resumen')
+  const canEdit = user?.role !== 'viewer'
+  const prospects = CHANNELS.reduce((s, c) => s + c.leads, 0)
 
   return (
     <section className="ops-console w-full space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">{data?.pace && L ? headline(data.pace, L.final.plural) : 'Tablero'}</h1>
-          {data && <p className="text-muted-foreground mt-0.5 text-[length:var(--text-note)]">Ciclo {data.pace ? `${data.pace.periodo} (${dateRange({ since: data.pace.apertura, until: data.pace.cierre })})` : ''}. Periodo {dateRange(data.period)}.</p>}
+          <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">Rendimiento del ciclo</h1>
+          <p className="text-muted-foreground mt-0.5 text-[length:var(--text-note)]">Ciclo octubre 2026 – febrero 2027. Corte al 15 dic 2026, comparado con el ciclo anterior.</p>
         </div>
+        {canEdit && (
+          <button type="button" onClick={() => setTab('metas')} className="bg-primary text-primary-foreground shrink-0 rounded-[4px] px-3 py-1.5 text-sm font-medium hover:opacity-90">
+            Crear nueva meta
+          </button>
+        )}
       </div>
-      {error && <p role="alert" className="text-destructive text-sm">No se pudieron cargar los datos: {error}</p>}
-      {!data && !error && <p className="text-muted-foreground text-[length:var(--text-body)]">Cargando el tablero…</p>}
 
-      {data && L && <>
-        {data.pace && <div className="grid gap-3 md:grid-cols-2">
-          <Bullet label={`${L.final.plural} contra la meta`} value={data.pace.enrolled} goal={data.pace.goal} expected={data.pace.goalToDate} shown={`${nf(data.pace.enrolled)} de ${nf(data.pace.goal)}`} goalText={`esperado a la fecha: ${nf(data.pace.goalToDate)}`} href="#/campanas/embudo" />
-          <Bullet label="Inversión contra el plan" value={data.pace.spend} goal={data.pace.budget} expected={data.pace.budgetToDate} shown={`${money(data.pace.spend)} de ${money(data.pace.budget)}`} goalText={`esperado a la fecha: ${money(data.pace.budgetToDate)}`} href="#/campanas?red=todas" />
-        </div>}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <KpiCard href="#/campanas?red=todas" label="Inversión" value={money(data.totals.spend)} now={data.totals.spend} before={data.previousTotals.spend} />
-          <KpiCard href="#/campanas/embudo" label={L.stages.leads} value={count(data.totals.crmLeads)} now={data.totals.crmLeads} before={data.previousTotals.crmLeads} />
-          <KpiCard href="#/campanas/embudo" label={L.stages.qualified} value={count(data.totals.qualified)} now={data.totals.qualified} before={data.previousTotals.qualified} note={`${percent(data.totals.qualified, data.totals.crmLeads)} de ${L.stages.leads.toLowerCase()}`} />
-          <KpiCard href="#/campanas" label={`Costo por ${L.stages.qualified.toLowerCase().replace(/s$/, '')}`} value={money(data.totals.costPerQualified)} now={data.totals.costPerQualified} before={data.previousTotals.costPerQualified} />
-          <KpiCard href="#/campanas/embudo" label={L.final.plural} value={count(data.totals.enrolled)} now={data.totals.enrolled} before={data.previousTotals.enrolled} provisional={data.maturity.provisional}
-            note={data.maturity.provisional ? `cohortes < ${data.maturity.days} d (provisional)` : 'cohortes maduras'} />
+      <nav aria-label="Secciones del tablero" className="border-border flex flex-wrap gap-x-1 border-b">
+        {([['resumen', 'Resumen'], ['facultad', 'Por facultad'], ['canal', 'Por canal'], ['campana', 'Por campaña'], ['metas', 'Metas']] as const).filter(([id]) => id !== 'metas' || canEdit).map(([id, label]) => (
+          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}
+            className={'border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap ' + (tab === id ? 'border-primary text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent')}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === 'metas' && canEdit ? <div className={card}><GoalsPanel /></div> : tab === 'facultad' ? <>
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <section className={card}>
+            <h2 className={h2}>Matrículas por facultad</h2>
+            <EChartFrame option={facultyChart() as never} height={280} />
+          </section>
+          <section className={card}>
+            <h2 className={h2}>Matrículas contra la meta, por facultad</h2>
+            <ul className="space-y-1">{FACULTIES.map((f) => (
+              <li key={f.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-[length:var(--text-body)] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem]">
+                <span className="text-foreground truncate" title={f.name}>{f.name}</span>
+                <span className="bg-muted relative hidden h-2 rounded-[4px] md:block"><span className="bg-primary block h-2 rounded-[4px]" style={{ width: Math.min(100, (f.actual / f.goal) * 100) + '%' }} /></span>
+                <span className="ops-mono text-muted-foreground text-right text-[length:var(--text-note)] tabular-nums">{nf(f.actual)} de {nf(f.goal)}</span>
+              </li>
+            ))}</ul>
+          </section>
         </div>
-        {data.pace && <Pace pace={data.pace} final={L.final.plural} />}
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <Funnel funnel={data.funnel} labels={L} />
-          <Networks rows={data.byNetwork} labels={L} />
-        </div>
-        <Goals rows={data.goals} labels={L} />
-        <p className="text-muted-foreground text-[length:var(--text-note)]">{L.final.plural} en cohortes con menos de {data.maturity.days} días son provisionales. Atribución del gasto: Datos.</p>
         <DataStamp sources={sources} />
-        {user?.role !== 'viewer' && <details className="border-border bg-surface rounded-[4px] border">
-          <summary className="text-foreground cursor-pointer px-3 py-2 text-[length:var(--text-body)] font-semibold">Editar metas</summary>
-          <div className="px-3 pb-3"><GoalsPanel /></div>
-        </details>}
+      </> : tab === 'canal' ? <>
+        <section className={card}>
+          <h2 className={h2}>Prospectos por canal de captación</h2>
+          <TreemapChart
+            data={TREEMAP}
+            title="Prospectos por canal de captación"
+            caption="ciclo octubre 2026 – febrero 2027"
+            valueLabel="Prospectos"
+            height={320}
+            format={(n) => nf(n)}
+            ofTotalLabel="Del total"
+            ofGroupLabel={(group) => `De ${group}`}
+            tableLabels={{ group: 'Grupo', item: 'Canal', value: 'Prospectos', share: 'Participación', total: 'Total' }}
+            className="max-w-none rounded-[4px] border-0 bg-transparent p-0 shadow-none"
+          />
+        </section>
+        <section className={card}>
+          <h2 className={h2}>Canales de captación</h2>
+          <table className="ops-table">
+            <thead><tr>{['Canal', 'Prospectos', 'Matrículas', 'Conversión'].map((h, i) => <th key={h} scope="col" className={i ? 'text-right' : 'text-left'}>{h}</th>)}</tr></thead>
+            <tbody>{CHANNELS.map((c) => (
+              <tr key={c.name}>
+                <th scope="row" className="text-left font-normal">{c.name}</th>
+                <td>{nf(c.leads)}</td>
+                <td>{nf(c.enrolled)}</td>
+                <td>{pct(c.enrolled, c.leads)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+        <DataStamp sources={sources} />
+      </> : tab === 'campana' ? <>
+        <section className={card}>
+          <h2 className={h2}>Prospectos de captación por campaña</h2>
+          <table className="ops-table">
+            <thead><tr>{['Campaña', 'Canal', 'Prospectos', 'Costo por prospecto', 'Matrículas'].map((h, i) => <th key={h} scope="col" className={i > 1 ? 'text-right' : 'text-left'}>{h}</th>)}</tr></thead>
+            <tbody>{CAMPAIGNS.map((c) => (
+              <tr key={c.name}>
+                <th scope="row" className="text-left font-normal">{c.name}</th>
+                <td className="text-left">{c.channel}</td>
+                <td>{nf(c.leads)}</td>
+                <td>{money(c.spend / c.leads)}</td>
+                <td>{nf(c.enrolled)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+        <DataStamp sources={sources} />
+      </> : <>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {KPIS.map((k) => (
+            <a key={k.label} href={k.href} className="border-border bg-surface hover:bg-subtle block rounded-[4px] border p-4 no-underline">
+              <p className="text-muted-foreground text-xs">{k.label}</p>
+              <p className="text-foreground mt-1 text-2xl font-semibold tabular-nums">{k.value}</p>
+              <p className="text-muted-foreground mt-1 text-[length:var(--text-note)]">{k.note}</p>
+            </a>
+          ))}
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-3">
+          <section className={card}>
+            <h2 className={h2}>Conversión de prospecto a matrícula</h2>
+            <p className="text-foreground text-3xl font-semibold tabular-nums">{pct(192, prospects)}</p>
+            <p className="text-muted-foreground mt-1 text-[length:var(--text-note)]">192 matrículas de la cohorte sobre {nf(prospects)} prospectos. Admitidos que formalizaron matrícula: {pct(192, 438)}.</p>
+          </section>
+          <section className={card + ' lg:col-span-2'}>
+            <h2 className={h2}>Matrículas acumuladas por semana</h2>
+            <EChartFrame option={weekChart() as never} height={200} />
+          </section>
+        </div>
+
+        <section className={card}>
+          <h2 className={h2}>Embudo de admisiones</h2>
+          <div className="space-y-1.5">
+            {FUNNEL.map(([name, n], i) => (
+              <div key={name} className="grid grid-cols-[9.5rem_minmax(0,1fr)_5rem] items-center gap-2 text-[length:var(--text-body)]">
+                <span className="truncate">{name}</span>
+                <span className="bg-muted h-2 rounded-[4px]"><span className="bg-primary block h-2 rounded-[4px]" style={{ width: (n / FUNNEL[0][1]) * 100 + '%' }} /></span>
+                <span className="ops-mono text-right tabular-nums">{nf(n)}{i ? <span className="text-muted-foreground"> {pct(n, FUNNEL[0][1])}</span> : null}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className={card}>
+          <h2 className={h2}>Seguimiento de becas</h2>
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            {SCHOLARSHIPS.map((s) => (
+              <div key={s.label} className="border-border rounded-[4px] border p-3">
+                <dt className="text-muted-foreground text-[length:var(--text-note)]">{s.label}</dt>
+                <dd className="text-foreground text-xl font-semibold tabular-nums">{nf(s.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <DataStamp sources={sources} />
       </>}
     </section>
   )
