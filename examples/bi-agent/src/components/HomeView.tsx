@@ -25,6 +25,12 @@ const FOLLOW_UPS = [
 ]
 
 const SOURCE_HREF = '#/datos/fuentes'
+// Chips del brief: llevan a las vistas reales del demo. Pauta en redes y Embudo y cohortes (CRM).
+const PAUTA_HREF = '#/campanas/pauta'
+const CRM_HREF = '#/campanas/embudo'
+const CHIP = 'bg-inset text-ink-2 shadow-hairline hover:bg-hover hover:text-ink mr-1 ml-1.5 inline-flex h-4.5 translate-y-[-1px] items-center gap-1 rounded-[5px] pr-1.5 pl-1 align-middle font-mono text-[10.5px] transition-colors duration-150'
+
+const ACTION_LINKS = ['#/campanas/pauta', '#/campanas/pauta', '#/datos/cruce', '#/datos/cruce', '#/datos/cruce']
 
 const ACTIONS = [
   'Revisar «MKT MEL 2026-1 MAESTRIAS 1»: tiene el calificado más caro, US$ 903,65.',
@@ -58,14 +64,26 @@ function ReturnArrow({ className = '' }: { className?: string }) {
 export default function HomeView(_props: { route: Route }) {
   return (
     <section className="w-full space-y-4">
-      <header className="space-y-2">
-        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Brief del agente</p>
-        <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">
-          Buenos días, este es tu cierre de pauta
-        </h1>
-        <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--text-note)]">
-          <span>Fuente: pauta y CRM · corte del 16 dic 2026 · día cerrado 15 dic 2026</span>
-        </p>
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="space-y-2">
+          <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Brief del agente</p>
+          <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">
+            Buenos días, este es tu cierre de pauta
+          </h1>
+          <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--text-note)]">
+            <span>Fuente: pauta y CRM · corte del 16 dic 2026 · día cerrado 15 dic 2026</span>
+          </p>
+        </div>
+        {/* KPIs del día en la esquina superior derecha, junto al saludo. */}
+        <div className="grid w-full gap-3 sm:grid-cols-3 lg:w-auto lg:min-w-[34rem]" aria-label="Indicadores del día">
+          {METRICS.map((metric) => (
+            <article key={metric.label} className="border-border bg-surface flex min-h-20 flex-col justify-between rounded-[4px] border px-4 py-3">
+              <p className="text-muted-foreground text-xs">{metric.label}</p>
+              <p className="text-foreground text-2xl font-semibold tabular-nums">{metric.value}</p>
+              <p className="text-muted-foreground text-[length:var(--text-note)]">{metric.note}</p>
+            </article>
+          ))}
+        </div>
       </header>
 
       <section className="border-border bg-surface rounded-[4px] border p-4" aria-label="Flujo de redes sociales a CRM y leads">
@@ -85,12 +103,13 @@ export default function HomeView(_props: { route: Route }) {
               <p>
                 A corte de esta tarde, el agente cerró el 15 de diciembre y dejó el relato para la jefatura.
                 Ayer se invirtieron US$ 2.610,74, un 21,1 % menos que el día anterior.
-                <a
-                  href={SOURCE_HREF}
-                  className="bg-inset text-ink-2 shadow-hairline hover:bg-hover hover:text-ink mr-1 ml-1.5 inline-flex h-4.5 translate-y-[-1px] items-center gap-1 rounded-[5px] pr-1.5 pl-1 align-middle font-mono text-[10.5px] transition-colors duration-150"
-                >
+                <a href={PAUTA_HREF} className={CHIP}>
                   <span className="bg-primary inline-block size-2 rounded-[2px]" aria-hidden />
-                  <span>pauta y CRM</span>
+                  <span>pauta</span>
+                </a>
+                <a href={CRM_HREF} className={CHIP}>
+                  <span className="inline-block size-2 rounded-[2px]" style={{ background: 'var(--chart-2)' }} aria-hidden />
+                  <span>CRM</span>
                 </a>
                 Corte del 16 dic 2026, día cerrado 15 dic 2026.
               </p>
@@ -119,13 +138,23 @@ export default function HomeView(_props: { route: Route }) {
             <p className="text-muted-foreground mt-4 text-[length:var(--text-note)]">Fuente: pauta y CRM</p>
           </article>
 
-          {METRICS.map((metric) => (
-            <article key={metric.label} className="border-border bg-surface flex min-h-28 flex-col justify-between rounded-[4px] border p-4">
-              <p className="text-muted-foreground text-xs">{metric.label}</p>
-              <p className="text-foreground text-2xl font-semibold tabular-nums">{metric.value}</p>
-              <p className="text-muted-foreground text-[length:var(--text-note)]">{metric.note}</p>
-            </article>
-          ))}
+          <section className="border-border bg-surface flex flex-col rounded-[4px] border p-4 md:row-span-3" aria-label="Acciones recomendadas">
+            <h2 className="text-foreground text-xs font-semibold tracking-wide uppercase">Acciones recomendadas</h2>
+            <p className="text-muted-foreground mt-1 mb-2 text-[length:var(--text-note)]">Brief de lo que conviene revisar. No se ejecuta de forma automática.</p>
+            <ul className="flex flex-col">
+              {ACTIONS.map((action, i) => (
+                <li key={action}>
+                  <a
+                    href={ACTION_LINKS[i]}
+                    className="border-line text-ink hover:bg-hover-2 -mx-1.5 flex items-start gap-2 border-b px-1.5 py-1.5 text-left text-[12.5px] leading-snug transition-colors duration-100"
+                  >
+                    <ReturnArrow className="mt-0.5" />
+                    <span>{action}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
 
         <aside className="space-y-3">
@@ -149,13 +178,6 @@ export default function HomeView(_props: { route: Route }) {
         </aside>
       </div>
 
-      <section className="border-border bg-surface rounded-[4px] border p-4">
-        <h2 className="text-foreground mb-2 text-xs font-semibold tracking-wide uppercase">Acciones recomendadas</h2>
-        <p className="text-muted-foreground mb-3 text-[length:var(--text-note)]">Brief de lo que conviene revisar. No se ejecuta de forma automática.</p>
-        <ol className="list-decimal space-y-1.5 pl-5 text-[length:var(--text-body)]">
-          {ACTIONS.map((action) => <li key={action}>{action}</li>)}
-        </ol>
-      </section>
     </section>
   )
 }

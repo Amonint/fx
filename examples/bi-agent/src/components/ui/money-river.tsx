@@ -1,27 +1,44 @@
 /**
  * Money River — Sankey, pieza de Code and Chill adaptada para el inicio de BI Agent.
- * Vista rápida del sistema: flujo de redes sociales → CRM → leads. Datos estáticos, sin moneda.
+ * Vista rápida del sistema: redes (por red) → CRM (contactos y etapas) → leads. Datos estáticos, sin moneda.
  */
-import { useEffect, useId, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 
-export interface RiverStage { id: string; label: string; value: number; detail: string }
+export interface RiverNode { id: string; label: string; value: number; detail?: string; color: string; col: number }
 
 export interface SaffraMoneyRiverProps {
-  stages?: RiverStage[];
   height?: number;
   className?: string;
 }
 
-// Cifras del demo para el día cerrado: los altos de nodos y cintas son proporcionales a estos valores.
-const DEFAULT_STAGES: RiverStage[] = [
-  { id: "redes", label: "Redes sociales", value: 80, detail: "contactos reportados por las plataformas" },
-  { id: "crm", label: "CRM", value: 120, detail: "contactos registrados en el CRM" },
-  { id: "leads", label: "Leads", value: 6, detail: "conversiones atribuidas" },
+// Día cerrado 15 dic 2026. Valores estáticos de la vista rápida.
+// Facebook 27, Instagram 10, Messenger 4, Google Ads 18, TikTok 32, Twitter/X 6, LinkedIn 9, YouTube 14. Suman 120, igual que el CRM.
+const NETWORKS: RiverNode[] = [
+  { id: "facebook", label: "Facebook", value: 27, col: 0, color: "#1877F2" },
+  { id: "instagram", label: "Instagram", value: 10, col: 0, color: "#C13584" },
+  { id: "messenger", label: "Messenger", value: 4, col: 0, color: "#A033FF" },
+  { id: "google", label: "Google Ads", value: 18, col: 0, color: "#F4B400" },
+  { id: "tiktok", label: "TikTok", value: 32, col: 0, color: "#00A6A6" },
+  { id: "x", label: "Twitter/X", value: 6, col: 0, color: "#1F2124" },
+  { id: "linkedin", label: "LinkedIn", value: 9, col: 0, color: "#0A66C2" },
+  { id: "youtube", label: "YouTube", value: 14, col: 0, color: "#FF0000" },
 ];
 
-const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"];
+// CRM del día cerrado: 120 contactos registrados (crm_leads, date = 15 dic).
+// Etapas por fecha del evento ese día: contactados 86, calificados 27, oportunidades 10.
+const CRM: RiverNode[] = [{ id: "crm", label: "CRM", value: 120, detail: "contactos registrados", col: 1, color: "var(--chart-2)" }];
+const CRM_FIELDS: RiverNode[] = [
+  { id: "contactados", label: "Contactados", value: 86, col: 2, color: "#7A3FB5" },
+  { id: "calificados", label: "Calificados", value: 27, col: 2, color: "#9B5FD0" },
+  { id: "oportunidades", label: "Oportunidades", value: 10, col: 2, color: "#B98BE0" },
+];
+// Leads: 6 conversiones atribuidas con fecha 15 dic.
+const LEADS: RiverNode[] = [{ id: "leads", label: "Leads", value: 6, detail: "conversiones atribuidas", col: 3, color: "var(--chart-3)" }];
+
+const NODES = [...NETWORKS, ...CRM, ...CRM_FIELDS, ...LEADS];
+const COLS = 4;
 const NW = 12;
+const GAP = 22;
 
 const STYLE = `
 @keyframes saffra-river-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
@@ -33,11 +50,19 @@ const STYLE = `
 
 const nf = new Intl.NumberFormat("es-EC");
 
-export function SaffraMoneyRiver({ stages = DEFAULT_STAGES, height = 280, className = "" }: SaffraMoneyRiverProps) {
+interface Link { from: string; to: string; value: number; color: string }
+
+// Cintas: cada red → CRM con su valor; CRM → cada etapa con el valor de la etapa; cada etapa → Leads en proporción a su peso.
+const LINKS: Link[] = [
+  ...NETWORKS.filter((n) => n.value > 0).map((n) => ({ from: n.id, to: "crm", value: n.value, color: n.color })),
+  ...CRM_FIELDS.map((f) => ({ from: "crm", to: f.id, value: f.value, color: f.color })),
+  ...CRM_FIELDS.map((f) => ({ from: f.id, to: "leads", value: (LEADS[0]!.value * f.value) / CRM_FIELDS.reduce((s, x) => s + x.value, 0), color: f.color })),
+];
+
+export function SaffraMoneyRiver({ height = 400, className = "" }: SaffraMoneyRiverProps) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
-  const [hover, setHover] = useState<number | null>(null);
-  const clipId = `saffra-river-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [hover, setHover] = useState<string | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -47,100 +72,118 @@ export function SaffraMoneyRiver({ stages = DEFAULT_STAGES, height = 280, classN
     return () => ro.disconnect();
   }, []);
 
-  const n = stages.length;
-  const max = Math.max(1, ...stages.map((s) => s.value));
-  const padT = 8;
-  const H = height - padT * 2;
-  const narrow = w > 0 && w < 560;
-  const side = narrow ? 84 : 150;
-  const k = (H * 0.82) / max;
-  const colX = (i: number) => {
-    const inner = Math.max(120, w - side * 2);
-    return side + (inner - NW) * (n > 1 ? i / (n - 1) : 0);
-  };
-  const nodeH = (v: number) => Math.max(3, v * k);
-  const nodeY = (v: number) => padT + (H - nodeH(v)) / 2;
+  const narrow = w > 0 && w < 640;
+  const left = narrow ? 78 : 120;
+  const right = narrow ? 70 : 120;
+  const padT = 26;
+  const H = height - padT - 8;
+  const cols = Array.from({ length: COLS }, (_, c) => NODES.filter((n) => n.col === c));
+  const colSum = (c: number) => cols[c]!.reduce((s, n) => s + n.value, 0);
+  const maxSum = Math.max(...cols.map((_, c) => colSum(c)));
+  const maxCount = Math.max(...cols.map((c) => c.length));
+  const k = (H - GAP * (maxCount - 1)) / maxSum;
 
-  // Cada cinta une dos etapas contiguas y toma en cada extremo el alto del nodo de ese extremo,
-  // de modo que el grosor sigue siendo proporcional al valor de cada etapa.
-  const ribbon = (i: number) => {
-    const a = stages[i]!, b = stages[i + 1]!;
-    const x1 = colX(i) + NW, x2 = colX(i + 1), mx = (x1 + x2) / 2;
-    const aT = nodeY(a.value), aB = aT + nodeH(a.value);
-    const bT = nodeY(b.value), bB = bT + nodeH(b.value);
-    return `M${x1},${aT} C${mx},${aT} ${mx},${bT} ${x2},${bT} L${x2},${bB} C${mx},${bB} ${mx},${aB} ${x1},${aB} Z`;
+  const geo: Record<string, { x: number; y: number; h: number }> = {};
+  const colX = (c: number) => left + ((Math.max(200, w - left - right) - NW) * c) / (COLS - 1);
+  cols.forEach((col, c) => {
+    const used = col.reduce((s, n) => s + n.value * k, 0) + GAP * (col.length - 1);
+    let y = padT + (H - used) / 2;
+    col.forEach((n) => {
+      const h = Math.max(n.value > 0 ? 2 : 3, n.value * k);
+      geo[n.id] = { x: colX(c), y, h };
+      y += h + GAP;
+    });
+  });
+
+  // Apila las cintas en cada nodo, en el orden de los nodos.
+  const order = (id: string) => NODES.findIndex((n) => n.id === id);
+  const outOff: Record<string, number> = {};
+  const inOff: Record<string, number> = {};
+  const ribbons = [...LINKS].map((l) => ({ ...l }));
+  const sortedOut = [...ribbons].sort((a, b) => order(a.from) - order(b.from) || order(a.to) - order(b.to));
+  const sortedIn = [...ribbons].sort((a, b) => order(a.to) - order(b.to) || order(a.from) - order(b.from));
+  const sy = new Map<Link, number>();
+  const ty = new Map<Link, number>();
+  sortedOut.forEach((l) => { const o = outOff[l.from] ?? 0; sy.set(l, geo[l.from]!.y + o); outOff[l.from] = o + l.value * k; });
+  sortedIn.forEach((l) => { const o = inOff[l.to] ?? 0; ty.set(l, geo[l.to]!.y + o); inOff[l.to] = o + l.value * k; });
+
+  const path = (l: Link) => {
+    const a = geo[l.from]!, b = geo[l.to]!;
+    const x1 = a.x + NW, x2 = b.x, mx = (x1 + x2) / 2;
+    const y1 = sy.get(l)!, y2 = ty.get(l)!, ww = Math.max(1, l.value * k);
+    return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2} L${x2},${y2 + ww} C${mx},${y2 + ww} ${mx},${y1 + ww} ${x1},${y1 + ww} Z`;
   };
 
-  const summary = stages.map((s) => `${s.label} ${nf.format(s.value)}`).join(", ");
+  const related = (id: string) => {
+    if (!hover) return true;
+    if (id === hover) return true;
+    return LINKS.some((l) => (l.from === hover && l.to === id) || (l.to === hover && l.from === id));
+  };
+
+  const headers = ["Redes sociales", "CRM", "Etapas del CRM", "Leads"];
+  // Etiquetas de la izquierda: centros separados al menos 17 px para que las redes no se pisen.
+  const labelY: Record<string, number> = {};
+  {
+    const lh = 17;
+    const items = NETWORKS.map((n) => ({ id: n.id, c: geo[n.id]!.y + geo[n.id]!.h / 2 }));
+    const tops = items.map((q) => q.c);
+    for (let i = 1; i < tops.length; i++) tops[i] = Math.max(tops[i]!, tops[i - 1]! + lh);
+    for (let i = tops.length - 1; i >= 0; i--) {
+      const lim = i === tops.length - 1 ? height - lh / 2 : tops[i + 1]! - lh;
+      tops[i] = Math.min(tops[i]!, lim);
+    }
+    items.forEach((q, i) => { labelY[q.id] = tops[i]!; });
+  }
 
   return (
     <div className={`saffra-river w-full ${className}`}>
       <style>{STYLE}</style>
       <div ref={box} className="relative w-full select-none" style={{ height }} onPointerLeave={() => setHover(null)}>
         {w > 0 && (
-          <svg width={w} height={height} viewBox={`0 0 ${w} ${height}`} className="block overflow-visible" role="img" aria-label={`Flujo de ${summary}`}>
-            <defs>
-              {stages.slice(0, -1).map((s, i) => (
-                <linearGradient key={s.id} id={`${clipId}-g${i}`} x1="0" x2="1" y1="0" y2="0">
-                  <stop offset="0" stopColor={COLORS[i % COLORS.length]} />
-                  <stop offset="1" stopColor={COLORS[(i + 1) % COLORS.length]} />
-                </linearGradient>
-              ))}
-            </defs>
-            {stages.slice(0, -1).map((s, i) => {
-              const lit = hover === null || hover === i || hover === i + 1;
+          <svg width={w} height={height} viewBox={`0 0 ${w} ${height}`} className="block overflow-visible" role="img"
+            aria-label="Flujo de Facebook 27, Instagram 10, Messenger 4, Google Ads 18, TikTok 32, Twitter/X 6, LinkedIn 9 y YouTube 14 hacia el CRM con 120 contactos, sus etapas contactados 86, calificados 27 y oportunidades 10, y leads 6">
+            {headers.map((h, c) => (
+              <text key={h} x={c === 0 ? colX(0) : c === COLS - 1 ? colX(c) + NW : colX(c) + NW / 2} y={14}
+                textAnchor={c === 0 ? "start" : c === COLS - 1 ? "end" : "middle"} className="fill-muted-foreground text-[11px] font-semibold uppercase" style={{ letterSpacing: "0.04em" }}>{h}</text>
+            ))}
+            {ribbons.map((l, i) => {
+              const lit = !hover || l.from === hover || l.to === hover;
               return (
-                <path
-                  key={s.id}
-                  d={ribbon(i)}
-                  fill={`url(#${clipId}-g${i})`}
-                  className="saffra-river-label transition-opacity duration-200"
-                  style={{ opacity: lit ? 0.42 : 0.12 }}
-                  onPointerEnter={() => setHover(i)}
-                >
-                  <title>{`${s.label} ${nf.format(s.value)} → ${stages[i + 1]!.label} ${nf.format(stages[i + 1]!.value)}`}</title>
+                <path key={i} d={path(l)} fill={l.color} className="saffra-river-label transition-opacity duration-200" style={{ opacity: lit ? 0.38 : 0.08 }}>
+                  <title>{`${NODES.find((n) => n.id === l.from)!.label} → ${NODES.find((n) => n.id === l.to)!.label}: ${nf.format(Math.round(l.value * 10) / 10)}`}</title>
                 </path>
               );
             })}
-            {stages.map((s, i) => (
-              <rect
-                key={s.id}
-                className="saffra-river-node cursor-pointer transition-opacity duration-200"
-                x={colX(i)}
-                y={nodeY(s.value)}
-                width={NW}
-                height={nodeH(s.value)}
-                rx={3}
-                fill={COLORS[i % COLORS.length]}
-                stroke="var(--surface, #fff)"
-                strokeWidth={1.5}
-                style={{ opacity: hover === null || hover === i ? 1 : 0.45, animationDelay: `${i * 80}ms` }}
-                onPointerEnter={() => setHover(i)}
-              >
-                <title>{`${s.label}: ${nf.format(s.value)} · ${s.detail}`}</title>
-              </rect>
-            ))}
+            {NODES.map((n, i) => {
+              const g = geo[n.id]!;
+              return (
+                <rect key={n.id} className="saffra-river-node cursor-pointer transition-opacity duration-200" x={g.x} y={g.y} width={NW} height={g.h} rx={3}
+                  fill={n.color} style={{ opacity: related(n.id) ? 1 : 0.35, animationDelay: `${i * 40}ms` }}
+                  onPointerEnter={() => setHover(n.id)}>
+                  <title>{`${n.label}: ${nf.format(n.value)}`}</title>
+                </rect>
+              );
+            })}
           </svg>
         )}
 
-        {w > 0 && stages.map((s, i) => {
-          const first = i === 0, last = i === n - 1;
-          const x = colX(i);
-          const style: CSSProperties = first
-            ? { left: 0, width: side - 14, textAlign: "right", alignItems: "flex-end" }
-            : last
-              ? { left: x + NW + 14, width: side - 14, textAlign: "left", alignItems: "flex-start" }
-              : { left: x + NW / 2, transform: "translateX(-50%)", textAlign: "center", alignItems: "center" };
-          const top = first || last ? nodeY(s.value) + nodeH(s.value) / 2 : Math.max(0, nodeY(s.value) - 58);
+        {w > 0 && NODES.map((n) => {
+          const g = geo[n.id]!;
+          const isLeft = n.col === 0;
+          const isRight = n.col === COLS - 1;
+          const top = isLeft ? labelY[n.id] ?? g.y + g.h / 2 : g.y + g.h / 2;
+          const pos = isLeft
+            ? { left: 0, width: left - 10, textAlign: "right" as const, alignItems: "flex-end" }
+            : isRight
+              ? { left: g.x + NW + 10, width: right - 12, textAlign: "left" as const, alignItems: "flex-start" }
+              : { left: g.x + NW + 8, textAlign: "left" as const, alignItems: "flex-start" };
           return (
-            <div
-              key={s.id}
-              className="saffra-river-label pointer-events-none absolute flex flex-col leading-tight"
-              style={{ ...style, top, transform: `${style.transform ?? ""} ${first || last ? "translateY(-50%)" : ""}`.trim(), animationDelay: `${500 + i * 80}ms` }}
-            >
-              <span className="text-muted-foreground text-[11px] sm:text-xs">{s.label}</span>
-              <b className="text-foreground text-xl font-semibold tabular-nums sm:text-2xl">{nf.format(s.value)}</b>
-              {!narrow && <span className="text-muted-foreground text-[length:var(--text-note)]">{s.detail}</span>}
+            <div key={n.id} className={"saffra-river-label pointer-events-none absolute flex flex-col leading-tight" + (!isLeft && !isRight ? " rounded-[3px] bg-surface/85 px-1" : "")}
+              style={{ ...pos, top, transform: "translateY(-50%)" }}>
+              <span className="text-foreground text-[11px] font-medium whitespace-nowrap sm:text-xs">
+                {n.label} <b className="font-semibold tabular-nums">{nf.format(n.value)}</b>
+              </span>
+              {n.detail && !narrow && <span className="text-muted-foreground text-[11px] whitespace-nowrap">{n.detail}</span>}
             </div>
           );
         })}
