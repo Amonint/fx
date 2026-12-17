@@ -1,6 +1,6 @@
 import { count, money as formatMoney, percent } from './format.mjs'
 
-export const corporatePalette = ['#d91480', '#56048c', '#150140', '#f2b441', '#e86e53', '#64748b']
+export const corporatePalette = ['#2563eb', '#0f766e', '#ea580c', '#d97706', '#475569', '#64748b']
 
 // ponytail: category axes with many points (daily timeseries) need interval/rotation or labels overlap into an unreadable smear.
 function categoryAxisLabel(count) {

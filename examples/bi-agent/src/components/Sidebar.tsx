@@ -1,7 +1,6 @@
-import { BarChart3, Database, FileText, Home, LayoutDashboard, Megaphone, Settings, Sparkles, type LucideIcon } from 'lucide-react'
+import { Database, FileText, Home, LayoutDashboard, Megaphone, Settings, Sparkles, type LucideIcon } from 'lucide-react'
 import { useUser } from './session'
 import { AREAS, INFORMES_SECTIONS, PRIMARY_AREAS, type AreaId } from '@/lib/model.mjs'
-import { PRODUCT_NAME } from '@/lib/tenant.mjs'
 import { cn } from '@/lib/utils'
 
 export const AREA_ICONS: Record<AreaId, LucideIcon> = {
@@ -46,10 +45,6 @@ export default function Sidebar({ area, section, problems }: { area: AreaId; sec
   return (
     <aside className="border-border bg-surface sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between gap-4 overflow-y-auto border-r p-4 md:flex">
       <div className="flex flex-col gap-6">
-        <a href="#/inicio" className="flex items-center gap-2 px-2.5">
-          <span className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-[4px]"><BarChart3 className="size-4" /></span>
-          <span className="text-foreground text-sm font-semibold">{PRODUCT_NAME}</span>
-        </a>
         <nav aria-label="Áreas" className="flex flex-col gap-1">{PRIMARY_AREAS.map((a) => a.id === 'informes' ? informes : link(a))}</nav>
       </div>
       <nav aria-label="Administración" className="flex flex-col gap-1">{AREAS.filter((a) => !PRIMARY_AREAS.includes(a)).map(link)}</nav>

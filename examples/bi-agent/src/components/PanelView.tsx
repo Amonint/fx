@@ -110,13 +110,12 @@ export default function PanelView(_props: { route: Route }) {
   const [tab, setTab] = useState<'resumen' | 'facultad' | 'canal' | 'campana' | 'metas'>('resumen')
   const canEdit = user?.role !== 'viewer'
   const prospects = CHANNELS.reduce((s, c) => s + c.leads, 0)
-  const enrolled = FACULTIES.reduce((s, f) => s + f.actual, 0)
 
   return (
     <section className="ops-console w-full space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">Admisiones: {nf(enrolled)} matrículas de 550 · inversión {money(199327.95)} (36% del presupuesto)</h1>
+          <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">Rendimiento del ciclo</h1>
           <p className="text-muted-foreground mt-0.5 text-[length:var(--text-note)]">Ciclo octubre 2026 – febrero 2027. Corte al 15 dic 2026, comparado con el ciclo anterior.</p>
         </div>
         {canEdit && (

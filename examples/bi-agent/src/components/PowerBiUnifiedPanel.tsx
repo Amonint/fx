@@ -82,7 +82,7 @@ export default function PowerBiUnifiedPanel({ token }: { token: string | null })
     <Card><CardContent className="space-y-4">
       <div>
         <h2 className="font-semibold">Feed unificado</h2>
-        <p className="text-muted-foreground text-sm">Todas las redes y el cruce con el CRM en una sola URL. Datos de demostración.</p>
+        <p className="text-muted-foreground text-sm">Todas las redes y el cruce con el CRM en una sola URL.</p>
       </div>
 
       <Group label="Dataset">
@@ -137,7 +137,7 @@ export default function PowerBiUnifiedPanel({ token }: { token: string | null })
             {config.pulls.map((p) => (
               <li key={p.at} className="flex items-center justify-between gap-2 px-3 py-1.5">
                 <span>{when(p.at)}</span>
-                <span className="text-muted-foreground">{count(p.rows)} filas · {p.format.toUpperCase()}{p.demo && ' · demostración'}</span>
+                <span className="text-muted-foreground">{count(p.rows)} filas · {p.format.toUpperCase()}</span>
               </li>
             ))}
           </ul>

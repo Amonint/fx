@@ -1,3 +1,4 @@
+import AlertsView from './AlertsView'
 import AssistantView from './AssistantView'
 import CampaignsView from './CampaignsView'
 import DataView from './DataView'
@@ -35,13 +36,19 @@ export default function AppShell() {
     <div className="bg-app-bg flex min-h-screen">
       <Sidebar area={route.area} section={route.section} problems={problems} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar route={route} sources={sources} />
+        <Topbar route={route} />
         {/* Inicio ocupa todo el ancho disponible junto a la barra lateral; el resto conserva el ancho máximo centrado. */}
         <main className={route.area === 'inicio' ? MAIN_BASE : MAIN_BASE + ' mx-auto max-w-7xl'}>
           {blocked ? <p role="alert" className="border-border bg-surface text-muted-foreground rounded-xl border p-8 text-center text-sm">{blocked}</p> : <>
             <SourceBanner sources={sources} area={route.area} canOpen={user?.role !== 'viewer'} />
             {red && unfiltered && <p className="text-muted-foreground mb-4 text-sm">Aquí se muestran todas las redes. El filtro {red} se mantiene en Campañas. <button type="button" className="text-primary underline" onClick={() => setQuery({ red: 'todas' })}>Quitar filtro</button></p>}
-            {route.area === 'inicio' && <HomeView route={route} />}
+            {route.area === 'inicio' && route.section === 'alertas' && (
+              <section className="w-full space-y-3">
+                <h1 className="text-foreground text-[length:var(--text-title)] font-semibold tracking-tight">Alertas</h1>
+                <AlertsView />
+              </section>
+            )}
+            {route.area === 'inicio' && route.section !== 'alertas' && <HomeView route={route} />}
             {route.area === 'tablero' && <PanelView route={route} />}
             {route.area === 'campanas' && <CampaignsView route={route} />}
             {route.area === 'informes' && route.section === 'plantillas' && <TemplatesView route={route} />}

@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Trash2 } from 'lucide-react'
-import DemoBadge from './DemoBadge'
 import EChartFrame from './charts/EChartFrame'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -52,7 +51,7 @@ function GoalCard({ g, onDelete }: { g: Goal; onDelete: () => void }) {
     <Card>
       <CardHeader>
         <CardDescription>{METRIC[g.metric]} · {g.network ? NETWORKS[g.network] : 'Todas las redes'} · {dateRange(g)}</CardDescription>
-        <CardTitle className="flex flex-wrap items-center gap-2">{name}<span className={cn('rounded-full px-2 py-0.5 text-xs', tone)}>{label}</span>{g.demo && <DemoBadge label="Meta de demostración" />}</CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-2">{name}<span className={cn('rounded-full px-2 py-0.5 text-xs', tone)}>{label}</span></CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex items-baseline gap-2"><span className="text-foreground text-2xl font-semibold tabular-nums">{show(g, g.actual)}</span><span className="text-muted-foreground text-sm">de {show(g, g.target)}{g.metric === 'cpl' && ' como máximo'}</span></div>

@@ -31,7 +31,7 @@ export default function CampaignsView({ route }: { route: Route }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-foreground text-2xl font-semibold tracking-tight">Campañas</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Cuenta, campaña, conjunto y anuncio · demostración</p>
+          <p className="text-muted-foreground mt-1 text-sm">Cuenta, campaña, conjunto y anuncio</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ShareDialog label={`Campañas · ${label}`} />

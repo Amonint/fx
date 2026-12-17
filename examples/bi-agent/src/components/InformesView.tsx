@@ -100,7 +100,7 @@ export default function InformesView(_props: { route: Route }) {
                 className="bg-primary text-primary-foreground rounded-[4px] px-3 py-1.5 text-sm font-medium hover:opacity-90">
                 Enviar
               </button>
-              {sent[r.id] && <span role="status" className="text-muted-foreground text-[length:var(--text-note)]">Marcado para envío a la jefatura (demostración, no se envía correo).</span>}
+              {sent[r.id] && <span role="status" className="text-muted-foreground text-[length:var(--text-note)]">Marcado para envío a la jefatura (no se envía correo).</span>}
             </div>
           </article>
         ))}

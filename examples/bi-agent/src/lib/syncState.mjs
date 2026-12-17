@@ -30,7 +30,7 @@ export function getFreshness() {
 const ADS = ['inicio', 'tablero', 'campanas']
 const CATALOG = [
   ['meta', 'Meta Ads', 'ads', ADS], ['google', 'Google Ads', 'ads', ADS], ['tiktok', 'TikTok Ads', 'ads', ADS], ['linkedin', 'LinkedIn Ads', 'ads', ADS], ['x', 'X Ads', 'ads', ADS],
-  ['instagram', 'Instagram (orgánico)', 'organic', ADS], ['crm', 'CRM (HubSpot sintético)', 'crm', ['inicio', 'tablero', 'campanas']],
+  ['instagram', 'Instagram (orgánico)', 'organic', ADS], ['crm', 'CRM (HubSpot)', 'crm', ['inicio', 'tablero', 'campanas']],
   // Sin conector todavía: se muestran como «No conectado», nunca simulados.
   ['whatsapp', 'WhatsApp', 'messaging', null],
 ]

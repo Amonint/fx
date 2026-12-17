@@ -28,9 +28,9 @@ const NETWORKS: RiverNode[] = [
 // Etapas por fecha del evento ese día: contactados 86, calificados 27, oportunidades 10.
 const CRM: RiverNode[] = [{ id: "crm", label: "CRM", value: 120, detail: "contactos registrados", col: 1, color: "var(--chart-2)" }];
 const CRM_FIELDS: RiverNode[] = [
-  { id: "contactados", label: "Contactados", value: 86, col: 2, color: "#7A3FB5" },
-  { id: "calificados", label: "Calificados", value: 27, col: 2, color: "#9B5FD0" },
-  { id: "oportunidades", label: "Oportunidades", value: 10, col: 2, color: "#B98BE0" },
+  { id: "contactados", label: "Contactados", value: 86, col: 2, color: "#0F766E" },
+  { id: "calificados", label: "Calificados", value: 27, col: 2, color: "#2563EB" },
+  { id: "oportunidades", label: "Oportunidades", value: 10, col: 2, color: "#EA580C" },
 ];
 // Leads: 6 conversiones atribuidas con fecha 15 dic.
 const LEADS: RiverNode[] = [{ id: "leads", label: "Leads", value: 6, detail: "conversiones atribuidas", col: 3, color: "var(--chart-3)" }];

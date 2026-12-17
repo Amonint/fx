@@ -83,7 +83,7 @@ export default function UsersView() {
     <section className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-foreground flex items-center gap-2 text-2xl font-semibold tracking-tight">Usuarios {data?.users.some((u) => u.demo) && <Badge variant="outline">Incluye datos de demostración</Badge>}</h1>
+          <h1 className="text-foreground flex items-center gap-2 text-2xl font-semibold tracking-tight">Usuarios</h1>
           <p className="text-muted-foreground mt-1 text-sm">Quién entra y qué redes y cuentas ve. El servidor aplica el recorte en los tableros, la exportación, el CRM y el agente.</p>
         </div>
         <Button onClick={() => setEditing('new')} disabled={!data}><UserPlus className="size-4" />Nuevo usuario</Button>
