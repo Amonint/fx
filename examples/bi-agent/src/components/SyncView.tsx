@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Plus, RefreshCw, X } from 'lucide-react'
 import BrandLogo from './BrandLogo'
-import DemoBadge from './DemoBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -64,7 +63,6 @@ export default function SyncView() {
           <p className="text-muted-foreground mt-1 text-sm">Qué datos hay, hasta cuándo llegan y dónde se usan. Se actualizan solos a las horas programadas (hora de Ecuador).</p>
         </div>
         <div className="flex items-center gap-3">
-          {sources.data?.some((s) => s.demo) && <DemoBadge />}
           <Button onClick={syncNow} disabled={busy || Boolean(error)}><RefreshCw className={cn('size-4', busy && 'animate-spin')} />{busy ? 'Sincronizando…' : 'Sincronizar ahora'}</Button>
         </div>
       </div>
@@ -81,7 +79,7 @@ export default function SyncView() {
                   <TableRow key={s.id}>
                     <TableCell className="font-medium whitespace-normal"><span className="flex items-center gap-2"><BrandLogo brand={s.id === 'crm' ? 'db' : s.id} className="size-4" />{s.name}{s.id === 'instagram' && <a href="#/organico" className="text-primary ml-2 text-xs underline">Ver orgánico</a>}</span></TableCell>
                     <TableCell className="whitespace-normal">
-                      <span className="flex items-center gap-1.5 whitespace-nowrap">{dot(s.status)}{SOURCE_STATUS[s.status]}{s.demo && ' · demo'}</span>
+                      <span className="flex items-center gap-1.5 whitespace-nowrap">{dot(s.status)}{SOURCE_STATUS[s.status]}</span>
                       {s.dataThrough && <span className="text-muted-foreground block text-xs whitespace-nowrap sm:hidden">al {when(s.dataThrough)}</span>}
                       {s.error && <span className="text-destructive block text-xs">{s.error}</span>}
                     </TableCell>
@@ -128,7 +126,7 @@ export default function SyncView() {
                     <TableCell>{sources.data?.find((s) => s.id === r.source)?.name ?? r.source}</TableCell>
                     <TableCell><span className="flex items-center gap-1.5">{dot(r.status)}{r.status === 'ok' ? 'Correcta' : 'Fallida'}</span></TableCell>
                     <TableCell className="tabular-nums">{count(r.rows)}</TableCell>
-                    <TableCell>{r.trigger_kind === 'programada' ? 'Programada' : 'Manual'}{r.demo ? ' · demostración' : ''}</TableCell>
+                    <TableCell>{r.trigger_kind === 'programada' ? 'Programada' : 'Manual'}</TableCell>
                     <TableCell className="text-muted-foreground">{r.error ?? ''}</TableCell>
                   </TableRow>
                 ))}

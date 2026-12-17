@@ -33,7 +33,7 @@ export default function AppShell() {
     <div className="bg-app-bg flex min-h-screen">
       <Sidebar area={route.area} section={route.section} problems={problems} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar route={route} sources={sources} />
+        <Topbar route={route} />
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-20 md:px-6 md:pb-6">
           {blocked ? <p role="alert" className="border-border bg-surface text-muted-foreground rounded-xl border p-8 text-center text-sm">{blocked}</p> : <>
             <SourceBanner sources={sources} area={route.area} canOpen={user?.role !== 'viewer'} />

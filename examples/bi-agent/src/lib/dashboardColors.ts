@@ -1,10 +1,10 @@
 /** Paleta marca (chips, gráficas por etiqueta). */
 export const DASHBOARD_COLORS = [
-  '#D91480',
-  '#56048C',
-  '#150140',
-  '#F2B441',
-  '#E86E53',
+  '#2563EB',
+  '#0F766E',
+  '#EA580C',
+  '#D97706',
+  '#475569',
 ] as const
 
 function parseHex(hex: string): [number, number, number] {
@@ -24,9 +24,9 @@ export function relativeLuminance(hex: string): number {
   return 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b)
 }
 
-/** Texto legible sobre fondo sólido (oscuro → blanco, claro → #150140). */
+/** Texto legible sobre fondo sólido (oscuro → blanco, claro → #1E293B). */
 export function contrastingForeground(bgHex: string): string {
-  return relativeLuminance(bgHex) > 0.5 ? '#150140' : '#ffffff'
+  return relativeLuminance(bgHex) > 0.5 ? '#1E293B' : '#ffffff'
 }
 
 function hashString(value: string): number {

@@ -83,7 +83,7 @@ function scatterOption(rows: Row[]) {
     grid: { left: 64, right: 24, top: 24, bottom: 48 }, tooltip: { formatter: (p: { data: [number, number, number, string] }) => `${p.data[3]}<br/>Inversión ${money(p.data[0])}<br/>$/calificado ${money(p.data[1])}<br/>Matriculados ${p.data[2]}` },
     xAxis: { type: 'value', name: 'Inversión (US$)', nameLocation: 'middle', nameGap: 30, axisLabel: { hideOverlap: true } },
     yAxis: { type: 'value', name: 'Costo por calificado (US$)', nameLocation: 'middle', nameGap: 48 },
-    series: [{ type: 'scatter', symbolSize: (d: number[]) => 8 + Math.sqrt(d[2]) * 4, itemStyle: { color: '#d91480', opacity: 0.75 }, data: data.map((r) => [r.pauta.spend, r.crm.costPerQualified, r.crm.enrolled, r.label]) }],
+    series: [{ type: 'scatter', symbolSize: (d: number[]) => 8 + Math.sqrt(d[2]) * 4, itemStyle: { color: '#2563eb', opacity: 0.75 }, data: data.map((r) => [r.pauta.spend, r.crm.costPerQualified, r.crm.enrolled, r.label]) }],
   }
 }
 

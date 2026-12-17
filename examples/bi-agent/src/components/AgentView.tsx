@@ -48,7 +48,7 @@ function AnswerContext({ reports, sources }: { reports: any[]; sources: Source[]
   return (
     <p className="text-muted-foreground text-xs">
       Periodo consultado: {context.periods.length ? context.periods.map(dateRange).join('; ') : 'sin filtro de fechas'}
-      {context.sources.length > 0 && ` · Fuentes: ${context.sources.map((s) => `${s.name} (datos al ${when(s.dataThrough)}${s.demo ? ', demo' : ''})`).join(', ')}`}
+      {context.sources.length > 0 && ` · Fuentes: ${context.sources.map((s) => `${s.name} (datos al ${when(s.dataThrough)})`).join(', ')}`}
     </p>
   )
 }

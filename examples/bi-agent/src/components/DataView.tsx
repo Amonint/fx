@@ -1,5 +1,4 @@
 import MappingEditor from './MappingEditor'
-import DemoBadge from './DemoBadge'
 import ExportView from './ExportView'
 import IntegrationsView from './IntegrationsView'
 import SyncView from './SyncView'
@@ -51,8 +50,8 @@ function CrossView({ query }: { query: Query }) {
   return (
     <section className="w-full space-y-6">
       <div className="space-y-2">
-        <h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">Cruce pauta y CRM {data?.demo && <DemoBadge />}</h1>
-        <p className="text-muted-foreground text-sm">Cada persona del CRM se cruza con la pauta por ID de anuncio, de campaña o utm_id; el nombre es el último recurso y se marca como débil. Estas campañas no tienen pareja; la lista es de solo lectura. Datos sintéticos.</p>
+        <h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">Cruce pauta y CRM</h1>
+        <p className="text-muted-foreground text-sm">Cada persona del CRM se cruza con la pauta por ID de anuncio, de campaña o utm_id; el nombre es el último recurso y se marca como débil. Estas campañas no tienen pareja; la lista es de solo lectura.</p>
         {viewer && <p className="text-muted-foreground text-sm">Ves solo las campañas de las redes y cuentas que tienes asignadas.</p>}
       </div>
       {error && <p role="alert" className="text-destructive text-sm">No se pudo cargar el cruce: {error}</p>}

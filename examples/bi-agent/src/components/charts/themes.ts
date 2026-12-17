@@ -11,8 +11,8 @@ export function registerOderbizThemes() {
   echarts.registerTheme('oderbiz-light', {
     color,
     backgroundColor: 'transparent',
-    textStyle: { color: '#150140' },
-    legend: { textStyle: { color: '#150140' } },
+    textStyle: { color: '#1E293B' },
+    legend: { textStyle: { color: '#1E293B' } },
     categoryAxis: {
       axisLine: { lineStyle: { color: '#cbd5e1' } },
       axisLabel: { color: '#475569' },

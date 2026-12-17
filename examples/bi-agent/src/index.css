@@ -9,8 +9,8 @@
   --text-h: #08060d;
   --bg: #fff;
   --border: oklch(0.922 0 0);
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
+  --accent-bg: rgba(29, 78, 216, 0.10);
+  --accent-border: rgba(29, 78, 216, 0.45);
   --sans: 'Geist Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light;
   color: var(--text);
@@ -22,7 +22,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: #b80f6c;
+  --primary: #1d4ed8;
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -32,12 +32,12 @@
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.5 0.2 27.325);
   --input: oklch(0.922 0 0);
-  --ring: #56048c;
-  --chart-1: #d91480;
-  --chart-2: #56048c;
-  --chart-3: #150140;
-  --chart-4: #f2b441;
-  --chart-5: #e86e53;
+  --ring: #1d4ed8;
+  --chart-1: #2563eb;
+  --chart-2: #0f766e;
+  --chart-3: #ea580c;
+  --chart-4: #d97706;
+  --chart-5: #475569;
   --radius: 4px;
   --text-note: 0.75rem;
   --text-body: 0.875rem;
@@ -46,8 +46,8 @@
   --app-bg: #f6f6f8;
   --surface: #ffffff;
   --subtle: #f1f1f4;
-  --brand-soft: #fce7f3;
-  --purple-soft: #efe5f6;
+  --brand-soft: #dbeafe;
+  --purple-soft: #e2e8f0;
   --amber-soft: #fdf3dc;
   --coral-soft: #fce9e4;
   --danger-soft: #fde8e9;
@@ -119,6 +119,52 @@ h1, h2, h3 {
 
 .agent-fade-up { opacity: 1; }
 
+/* Bombita del asistente: núcleo claro, azul y verde de la paleta, pulso suave. */
+.agent-orb {
+  position: relative;
+  background:
+    radial-gradient(
+      circle at 32% 28%,
+      #f8fbff 0%,
+      #93c5fd 22%,
+      #2563eb 55%,
+      #0f766e 82%,
+      #1e293b 100%
+    );
+  box-shadow:
+    0 6px 18px color-mix(in srgb, #2563eb 32%, transparent),
+    0 0 28px color-mix(in srgb, #0f766e 22%, transparent);
+  animation: agent-orb-breathe 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.agent-orb::after {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  border-radius: inherit;
+  background: radial-gradient(circle at 40% 35%, rgb(255 255 255 / 0.55), transparent 70%);
+  pointer-events: none;
+}
+
+@keyframes agent-orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.05);
+    filter: brightness(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-orb {
+    animation: none;
+  }
+}
+
+
 /* Consola de ops: Inicio y Tablero. Geist queda de respaldo. */
 .ops-console {
   font-family: 'IBM Plex Sans', var(--sans);
@@ -164,4 +210,105 @@ h1, h2, h3 {
 /* La barra fija de Exportar queda sobre la navegación móvil (h-14). */
 @media (max-width: 767px) {
   main .sticky.bottom-0 { bottom: 3.5rem; }
+}
+
+/* Tokens del componente Streaming Text. No reemplazan la paleta del demo. */
+:root {
+  --page: #fafafb;
+  --canvas: #f1f2f3;
+  --inset: #f7f8f9;
+  --hover: #f4f5f6;
+  --hover-2: #e7e9eb;
+  --ink: #1f2124;
+  --ink-2: #62656b;
+  --ink-3: #9a9da3;
+  --line: #ecedef;
+  --line-strong: #e0e2e5;
+  --radius-control: 8px;
+  --ease-link: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-hairline: 0 0 0 1px var(--line);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-canvas: var(--canvas);
+  --color-inset: var(--inset);
+  --color-hover: var(--hover);
+  --color-hover-2: var(--hover-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --radius-control: 8px;
+  --shadow-hairline: 0 0 0 1px var(--line);
+}
+
+@keyframes fade-in {
+  0% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animated-underline {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0 1px;
+  transition: background-size 180ms var(--ease-link);
+}
+a:hover .animated-underline,
+.animated-underline:hover {
+  background-size: 100% 1px;
+}
+
+/* Tokens del componente Treemap Chart. No reemplazan la paleta del demo. */
+:root {
+  --raised: var(--surface);
+  --fg: var(--foreground);
+  --fg-muted: var(--muted-foreground);
+  --highlight: oklch(1 0 0 / 0.8);
+  --sh-raised: inset 0 1px 0 0 var(--highlight), 0 1px 2px 0 oklch(0.22 0.025 264 / 0.05);
+  --ease-hairline: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark {
+  --raised: var(--surface);
+  --fg: var(--foreground);
+  --fg-muted: var(--muted-foreground);
+  --highlight: oklch(1 0 0 / 0.06);
+  --sh-raised: inset 0 1px 0 0 var(--highlight), 0 1px 2px 0 oklch(0 0 0 / 0.3);
+}
+
+@theme inline {
+  --color-raised: var(--raised);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --shadow-raised: var(--sh-raised);
+  --ease-hairline: cubic-bezier(0.16, 1, 0.3, 1);
 }
